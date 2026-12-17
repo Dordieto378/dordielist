@@ -454,11 +454,12 @@ class CategoryController extends Controller
 
         $q->whereIn('type', $categoryTypes);
 
+        $supportsFormatFilter = in_array($normalized, ['ANIMES', 'HENTAIS'], true);
         $formatParam = $request->query('format', '');
         $selectedFormat = is_array($formatParam)
             ? strtoupper(trim((string) reset($formatParam)))
             : strtoupper(trim((string) $formatParam));
-        if ($normalized === 'MOVIES') {
+        if (! $supportsFormatFilter) {
             $selectedFormat = '';
         } elseif ($selectedFormat !== '') {
             $q->where('format', $selectedFormat);
@@ -615,7 +616,7 @@ class CategoryController extends Controller
             'NOVEL' => 'Novel',
             'ONE_SHOT' => 'One Shot',
         ];
-        $allFormats = $normalized === 'MOVIES'
+        $allFormats = ! $supportsFormatFilter
             ? []
             : Media::query()
                 ->whereIn('type', $categoryTypes)
@@ -703,6 +704,7 @@ class CategoryController extends Controller
             'allYears' => $allYears,
             'selectedYears' => (array) $request->query('year', []),
             'allFormats' => $allFormats,
+            'supportsFormatFilter' => $supportsFormatFilter,
             'selectedFormat' => $selectedFormat,
             'allEras' => $allEras,
             'selectedEra' => $selectedEra,

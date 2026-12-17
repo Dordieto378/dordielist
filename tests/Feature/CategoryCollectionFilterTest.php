@@ -140,6 +140,26 @@ class CategoryCollectionFilterTest extends TestCase
             ->assertDontSee($tv->title_english);
     }
 
+    public function test_reading_categories_hide_format_and_ignore_old_format_filter_urls(): void
+    {
+        $this->actingAs($this->manager());
+
+        foreach (['mangas' => 'manga', 'manhwas' => 'manhwa', 'light-novels' => 'light_novel'] as $category => $type) {
+            $first = $this->anime('000 Read A '.Str::lower(Str::random(8)));
+            $second = $this->anime('000 Read B '.Str::lower(Str::random(8)));
+            $first->update(['type' => $type, 'format' => $type === 'light_novel' ? 'NOVEL' : 'MANGA']);
+            $second->update(['type' => $type, 'format' => 'ONE_SHOT']);
+
+            $this->get(route('category', ['category' => $category, 'format' => $first->format]))
+                ->assertOk()
+                ->assertDontSee('<select name="format"', false)
+                ->assertViewHas('selectedFormat', '')
+                ->assertViewHas('allFormats', [])
+                ->assertSee($first->title_english)
+                ->assertSee($second->title_english);
+        }
+    }
+
     public function test_anilist_item_displays_its_format(): void
     {
         $user = $this->manager();

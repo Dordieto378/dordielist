@@ -439,7 +439,7 @@ if (!function_exists('shortTitle')) {
                             <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
                         </svg>
                     </div>
-                    @if(strtoupper($category) !== 'MOVIES')
+                    @if($supportsFormatFilter ?? false)
                         <div class="relative mb-4">
                             <label class="block text-sm font-medium text-gray-900 mb-2">FORMAT</label>
                             <select name="format" onchange="redirectWithFilters()"

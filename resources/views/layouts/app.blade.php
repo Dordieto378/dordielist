@@ -7,6 +7,8 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
         <script src="//unpkg.com/alpinejs" defer></script>
     <title>Dordielist</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/icon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('images/icon.png') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         .thumb-wrapper { position: relative; overflow: hidden; }

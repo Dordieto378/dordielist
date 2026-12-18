@@ -126,6 +126,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/',  [SettingsController::class, 'edit'])->name('profile.edit');
         Route::put('/',  [SettingsController::class, 'update'])->name('profile.update');
 
+        Route::get('/stats', [SettingsController::class, 'stats'])->name('stats');
+
         // API credentials
         Route::get('/api', [SettingsController::class, 'api'])->name('api');
         Route::put('/api', [SettingsController::class, 'updateApi'])->name('api.update');

@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Chapter;
 use App\Models\DoujinAuthor;
 use App\Models\Media;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\DoujinAuthorLinks;
+use App\Support\LibraryStats;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
@@ -24,6 +26,28 @@ class SettingsController extends Controller
     {
         $user = Auth::user();
         return view('settings.account', compact('user'));
+    }
+
+    public function stats()
+    {
+        $counts = Media::query()
+            ->select('type', 'list_status')
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw('SUM(episodes_cnt) AS episodes_total, SUM(volumes_cnt) AS volumes_total, SUM(chapters_cnt) AS chapters_total')
+            ->groupBy('type', 'list_status')
+            ->get();
+        $chapterCounts = Chapter::query()
+            ->join('media', 'chapters.media_fk', '=', 'media.id')
+            ->leftJoin('chapter_pages', 'chapters.id', '=', 'chapter_pages.chapter_id')
+            ->where('media.type', 'doujin')
+            ->select('media.type', 'media.list_status')
+            ->selectRaw('COUNT(DISTINCT chapters.id) AS chapters_total, COUNT(chapter_pages.id) AS pages_total')
+            ->groupBy('media.type', 'media.list_status')
+            ->get();
+        $categories = LibraryStats::summarize($counts, $chapterCounts);
+        $totalItems = array_sum(array_column($categories, 'total'));
+
+        return view('settings.stats', compact('categories', 'totalItems'));
     }
 
     public function update(Request $request)

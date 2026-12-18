@@ -9,6 +9,13 @@
         Account
       </a>
     </li>
+    <li>
+      <a href="{{ route('settings.stats') }}"
+         class="block pl-4 pr-4 py-3 rounded-md
+                {{ request()->routeIs('settings.stats') ? 'bg-red-600 text-white' : 'text-gray-700' }}">
+        Stats
+      </a>
+    </li>
     @if(optional(auth()->user()->role)->role === 'Admin')
       <li>
         <a href="{{ route('settings.users') }}"

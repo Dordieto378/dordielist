@@ -55,8 +55,6 @@
               </section>
             @endforeach
           </div>
-
-          <p class="mt-4 text-xs font-normal text-gray-500 normal-case">Content totals include known counts only. Unlisted items have no assigned list.</p>
         </div>
       </main>
     </div>

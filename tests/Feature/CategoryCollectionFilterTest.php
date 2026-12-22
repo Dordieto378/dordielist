@@ -160,18 +160,34 @@ class CategoryCollectionFilterTest extends TestCase
         }
     }
 
-    public function test_anilist_item_displays_its_format(): void
+    public function test_remaining_anilist_info_formats_are_plain_text(): void
     {
-        $user = $this->manager();
-        $ova = $this->anime('Detail OVA '.Str::lower(Str::random(8)));
-        $ova->update(['format' => 'OVA', 'source' => 'anilist']);
+        $this->actingAs($this->manager());
 
-        $this->actingAs($user)
-            ->get(route('media.show', ['id' => $ova->id]))
-            ->assertOk()
-            ->assertSeeText('Format')
-            ->assertSeeText('OVA')
-            ->assertSee(category_filter_url('animes', 'format', 'OVA'), false);
+        foreach (['anime' => ['animes', 'OVA', 'OVA'], 'hentai' => ['hentais', 'TV', 'TV'], 'light_novel' => ['light-novels', 'NOVEL', 'Novel']] as $type => [$category, $format, $label]) {
+            $media = $this->anime('Detail '.Str::lower(Str::random(8)));
+            $media->update(['type' => $type, 'format' => $format, 'source' => 'anilist']);
+
+            $this->get(route('media.show', ['id' => $media->id]))
+                ->assertOk()
+                ->assertSee('<div>Format</div>', false)
+                ->assertSee('<div>'.$label.'</div>', false)
+                ->assertDontSee(category_filter_url($category, 'format', $format), false);
+        }
+    }
+
+    public function test_manga_and_manhwa_info_pages_do_not_show_a_format_row(): void
+    {
+        $this->actingAs($this->manager());
+
+        foreach (['manga', 'manhwa'] as $type) {
+            $media = $this->anime('Detail '.Str::lower(Str::random(8)));
+            $media->update(['type' => $type, 'format' => 'MANGA', 'source' => 'anilist']);
+
+            $this->get(route('media.show', ['id' => $media->id]))
+                ->assertOk()
+                ->assertDontSee('<div>Format</div>', false);
+        }
     }
 
     public function test_anilist_movie_format_does_not_display_an_episode_count(): void

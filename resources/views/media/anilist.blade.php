@@ -424,18 +424,9 @@
                     <div>Status</div>
                     <div>{{ $status }}</div>
 
-                    @if($isAniListSource)
+                    @if($isAniListSource && !in_array($type, ['MANGA', 'MANHWA'], true))
                         <div>Format</div>
-                        <div>
-                            @if($rawFormat !== '')
-                                <a href="{{ category_filter_url($normalizedTypeFromItem, 'format', $rawFormat) }}"
-                                   class="text-blue-600 hover:underline cursor-pointer">
-                                    {{ $format }}
-                                </a>
-                            @else
-                                N/A
-                            @endif
-                        </div>
+                        <div>{{ $format }}</div>
                     @endif
 
                     <div>Release Date</div>

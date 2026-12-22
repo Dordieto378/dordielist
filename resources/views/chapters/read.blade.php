@@ -4,14 +4,6 @@
     @php
         use Illuminate\Support\Facades\URL;
 
-        if (!function_exists('shortTitle')) {
-            function shortTitle($title, $maxLen = 25) {
-                if (strlen($title) <= $maxLen) {
-                    return $title;
-                }
-                return substr($title, 0, $maxLen - 1) . '…';
-            }
-        }
         $allowedExts = ['jpg','jpeg','png','gif','webp'];
         $htmlExts = ['html','htm','xhtml'];
 
@@ -847,7 +839,7 @@
                     <a href="{{ route('home') }}" class="reader-logo navbar-logo">DORDIELIST!</a>
                     <div class="reader-title-copy">
                         <a href="{{ $itemUrl }}" class="reader-title" title="{{ $itemTitle }}">
-                            {{ shortTitle($itemTitle, 40) }}
+                            {{ $itemTitle }}
                         </a>
                         <span class="reader-title-chapter">{{ $readerUnitHeading }}</span>
                     </div>

@@ -188,6 +188,14 @@
 
 /* Responsive sizing keeps the original desktop styles and animation rules. */
 .responsive-content { min-width: 0; }
+.responsive-media-title {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .responsive-detail-title-mobile { display: none; }
 .responsive-home-grid { --media-cover-max: 302px; --media-column-gap: 25px; }
 .responsive-category-grid { --media-cover-max: 242px; --media-column-gap: 20.5px; }

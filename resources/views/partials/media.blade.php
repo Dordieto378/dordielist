@@ -17,8 +17,8 @@
                 </a>
 
                 <div class="mt-2">
-                    <p class="text-red-600 font-bold">
-                        {{ \Illuminate\Support\Str::limit($title, 25) }}
+                    <p class="responsive-media-title text-red-600 font-bold" title="{{ $title }}">
+                        {{ $title }}
                     </p>
                 </div>
             </div>

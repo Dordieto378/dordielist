@@ -5,14 +5,6 @@
 use Illuminate\Support\Str;
 $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
 
-if (!function_exists('shortTitle')) {
-    function shortTitle($title, $maxLen = 25) {
-        if (strlen($title) <= $maxLen) {
-            return $title;
-        }
-        return substr($title, 0, $maxLen - 1) . '…';
-    }
-}
 @endphp
 <script>
   const categorySlug = @json($categorySlug ?? Str::slug($category));

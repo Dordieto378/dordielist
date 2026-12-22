@@ -45,14 +45,6 @@
             default => "/media/{$item['id']}",
         };
 
-        if (!function_exists('shortTitle')) {
-            function shortTitle($title, $maxLen = 25) {
-                if (strlen($title) <= $maxLen) {
-                    return $title;
-                }
-                return substr($title, 0, $maxLen - 1) . '…';
-            }
-        }
     @endphp
 
     <style>
@@ -119,8 +111,8 @@
                                         </a>
 
                                         <p class="mt-2 ml-2 text-left">
-                                            <a href="{{ $href }}">
-                                                {{ shortTitle($fullTitle, 30) }}
+                                            <a href="{{ $href }}" class="responsive-media-title" title="{{ $fullTitle }}">
+                                                {{ $fullTitle }}
                                             </a>
                                         </p>
                                     </div>
@@ -137,8 +129,8 @@
                                         </a>
 
                                         <p class="mt-2 ml-2 text-left">
-                                            <a href="{{ $href }}">
-                                                {{ shortTitle($fullTitle, 30) }}
+                                            <a href="{{ $href }}" class="responsive-media-title" title="{{ $fullTitle }}">
+                                                {{ $fullTitle }}
                                             </a>
                                         </p>
                                     </div>
@@ -194,8 +186,8 @@
                             </a>
 
                             <div class="py-3 mr-10">
-                                <a href="{{ $href }}" class="text-red-600">
-                                    {{ shortTitle($fullTitle, 30) }}
+                                <a href="{{ $href }}" class="responsive-media-title text-red-600" title="{{ $fullTitle }}">
+                                    {{ $fullTitle }}
                                 </a>
                             </div>
                         </div>
@@ -212,8 +204,8 @@
                             </a>
 
                             <div class="py-3 mr-10">
-                                <a href="{{ $href }}" class="text-red-600">
-                                    {{ shortTitle($fullTitle, 30) }}
+                                <a href="{{ $href }}" class="responsive-media-title text-red-600" title="{{ $fullTitle }}">
+                                    {{ $fullTitle }}
                                 </a>
                             </div>
                         </div>
@@ -304,8 +296,8 @@
                             </div>
                         </a>
                         <div class="py-3">
-                            <a href="{{ $href }}" class="text-red-600 font-bold">
-                                {{ shortTitle($fullTitle, 30) }}
+                            <a href="{{ $href }}" class="responsive-media-title text-red-600 font-bold" title="{{ $fullTitle }}">
+                                {{ $fullTitle }}
                             </a>
                             <p class="text-gray-600 font-medium">
                                 {{ displayMediaType($item) }}
@@ -327,8 +319,8 @@
                             </div>
                         </a>
                         <div class="py-3">
-                            <a href="{{ $href }}" class="text-red-600 font-bold">
-                                {{ shortTitle($fullTitle, 30) }}
+                            <a href="{{ $href }}" class="responsive-media-title text-red-600 font-bold" title="{{ $fullTitle }}">
+                                {{ $fullTitle }}
                             </a>
                             <p class="text-gray-600 font-medium">
                                 {{ displayMediaType($item) }}
@@ -378,14 +370,9 @@
 
 
                     <div class="w-1/2 p-6 flex flex-col items-start text-left ml-[0.6rem] mt-[0.5rem]">
-                        <div>
-                            @php
-                                $shortT = (strlen($fullTitle) > 90)
-                                          ? substr($fullTitle, 0, 87).'...'
-                                          : $fullTitle;
-                            @endphp
-                            <a href="{{ $href }}" class="text-red-600 font-bold text-2xl">
-                                {{ $shortT }}
+                        <div class="min-w-0 w-full">
+                            <a href="{{ $href }}" class="responsive-media-title text-red-600 font-bold text-2xl" title="{{ $fullTitle }}">
+                                {{ $fullTitle }}
                             </a>
 
                             @php

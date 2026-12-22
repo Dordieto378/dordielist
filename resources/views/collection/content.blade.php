@@ -80,8 +80,8 @@
                             >
                         </div>
                         <div class="py-3">
-                            <p class="text-red-600 font-bold">
-                                {{ \Illuminate\Support\Str::limit($ci->title ?? 'Untitled', 25) }}
+                            <p class="responsive-media-title text-red-600 font-bold" title="{{ $ci->title ?? 'Untitled' }}">
+                                {{ $ci->title ?? 'Untitled' }}
                             </p>
                             @if($typeLabel)
                                 <p class="text-gray-600 font-medium">{{ $typeLabel }}</p>
@@ -99,7 +99,7 @@
                             <input type="hidden" name="item_id"   value="{{ $ci->item_id   }}">
                             <button type="submit"
                                     class="p-1 rounded-full bg-transparent hover:bg-gray-200"
-                                    title="Remove {{ \Illuminate\Support\Str::limit($ci->title ?? 'item', 25) }}">
+                                    title="Remove {{ $ci->title ?? 'item' }}">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-600" viewBox="0 0 20 20" fill="currentColor">
                                     <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10
                   8.586l4.293-4.293a1 1 0 111.414

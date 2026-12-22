@@ -2,10 +2,6 @@
 
 @section('content')
     @php
-        $shortTitle = fn ($title, $maxLen = 25) => strlen((string) $title) <= $maxLen
-            ? (string) $title
-            : substr((string) $title, 0, $maxLen - 1).'...';
-
         $isGrid = ($selectedView === 'grid');
         $isList = ($selectedView === 'list');
         $currentPage = $paginatedMedia->currentPage();
@@ -94,8 +90,8 @@
                         </div>
                     </a>
                     <div class="py-3">
-                        <a href="{{ $href }}" class="text-red-600 font-bold">
-                            {{ $shortTitle($fullTitle, 30) }}
+                        <a href="{{ $href }}" class="responsive-media-title text-red-600 font-bold" title="{{ $fullTitle }}">
+                            {{ $fullTitle }}
                         </a>
                     </div>
                 </div>
@@ -115,9 +111,9 @@
                     </a>
 
                     <div class="w-1/2 p-6 flex flex-col items-start text-left ml-[0.6rem] mt-[0.5rem]">
-                        <div>
-                            <a href="{{ $href }}" class="text-red-600 font-bold text-2xl">
-                                {{ strlen($fullTitle) > 90 ? substr($fullTitle, 0, 87).'...' : $fullTitle }}
+                        <div class="min-w-0 w-full">
+                            <a href="{{ $href }}" class="responsive-media-title text-red-600 font-bold text-2xl" title="{{ $fullTitle }}">
+                                {{ $fullTitle }}
                             </a>
 
                             @php

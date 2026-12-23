@@ -6,9 +6,12 @@ use App\Models\AnilistAuthor;
 use App\Models\AnilistGenre;
 use App\Models\AnilistStudio;
 use App\Models\AnilistTag;
+use App\Models\Chapter;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\DoujinAuthor;
+use App\Models\DoujinPublisher;
+use App\Models\DoujinTag;
 use App\Models\Favorite;
 use App\Models\Media;
 use App\Models\TmdbGenre;
@@ -255,6 +258,25 @@ class CategoryController extends Controller
                 $q->whereHas('doujinAuthors', fn ($query) => $query->where('name', $author));
             }
 
+            $doujinPublishers = DoujinPublisher::orderBy('name')->get();
+            $publisherParam = $request->query('publisher');
+            $publisherId = is_scalar($publisherParam) ? filter_var($publisherParam, FILTER_VALIDATE_INT) : null;
+            $selectedPublisher = $doujinPublishers->firstWhere('id', $publisherId);
+            $doujinTagOptions = DoujinTag::orderBy('name')->get(['id', 'publisher_id', 'name']);
+            $tagParam = $request->query('doujin_tags', []);
+            $requestedTags = collect(is_array($tagParam) ? $tagParam : explode(',', (string) $tagParam))
+                ->filter(fn ($id) => is_scalar($id) && ctype_digit((string) $id))->map(fn ($id) => (int) $id);
+            $selectedDoujinTags = $selectedPublisher
+                ? $doujinTagOptions->where('publisher_id', $selectedPublisher->id)->whereIn('id', $requestedTags)->values()
+                : collect();
+            if ($selectedPublisher) {
+                $q->where('doujin_publisher_id', $selectedPublisher->id);
+                foreach ($selectedDoujinTags as $tag) {
+                    $q->whereHas('doujinTags', fn ($query) => $query->whereKey($tag->id)
+                        ->where('publisher_id', $selectedPublisher->id));
+                }
+            }
+
             $titleExpr = 'COALESCE(NULLIF(title_english,""), slug)';
             if ($nameOrder === 'az') {
                 $q->orderByRaw("$titleExpr ASC")
@@ -292,6 +314,10 @@ class CategoryController extends Controller
                 'allAuthors' => $allAuthors,
                 'allAuthorLinks' => $allAuthorLinks,
                 'selectedAuthors' => $selectedAuthors,
+                'doujinPublishers' => $doujinPublishers,
+                'doujinTagOptions' => $doujinTagOptions,
+                'selectedPublisher' => $selectedPublisher,
+                'selectedDoujinTags' => $selectedDoujinTags,
                 ...$collectionFilter,
             ]);
         }
@@ -535,6 +561,23 @@ class CategoryController extends Controller
             $selectedDordieWatchFilter = '';
         }
 
+        $supportsReadingFilter = in_array($normalized, ['MANGAS', 'MANHWAS', 'LIGHT-NOVELS'], true);
+        $selectedAvailableToRead = $supportsReadingFilter && $request->boolean('available_to_read');
+        $selectedNoAvailableToRead = $supportsReadingFilter && ! $selectedAvailableToRead
+            && $request->boolean('no_available_to_read');
+        if ($selectedAvailableToRead || $selectedNoAvailableToRead) {
+            $readableMedia = Chapter::query()
+                ->select('media_fk')
+                ->whereNotNull('media_fk')
+                ->whereHas('pages', fn ($query) => $query->where('file_path', '!=', ''));
+
+            if ($selectedNoAvailableToRead) {
+                $q->whereNotIn('id', $readableMedia);
+            } else {
+                $q->whereIn('id', $readableMedia);
+            }
+        }
+
         if ($tagsCsv = $request->query('tags')) {
             foreach (explode(',', $tagsCsv) as $tag) {
                 $tag = trim($tag);
@@ -713,6 +756,9 @@ class CategoryController extends Controller
             'allAuthors' => $allAuthors,
             'selectedAuthor' => $selectedAuthor,
             'selectedDordieWatchFilter' => $selectedDordieWatchFilter,
+            'supportsReadingFilter' => $supportsReadingFilter,
+            'selectedAvailableToRead' => $selectedAvailableToRead,
+            'selectedNoAvailableToRead' => $selectedNoAvailableToRead,
             ...$collectionFilter,
         ]);
     }

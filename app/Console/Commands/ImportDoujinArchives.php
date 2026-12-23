@@ -271,12 +271,15 @@ class ImportDoujinArchives extends Command
     {
         $keys = [];
 
-        Media::with('doujinAuthors:id,name')
+        Media::with(['doujinAuthors:id,name', 'doujinSeries:id,title'])
             ->where('type', 'doujin')
-            ->get(['id', 'title_english'])
+            ->get(['id', 'title_english', 'doujin_series_id'])
             ->each(function (Media $media) use (&$keys) {
                 foreach ($media->doujinAuthors as $author) {
                     $keys[$this->authorTitleKey($author->name, (string) $media->title_english)] = $media->id;
+                    if ($media->doujinSeries) {
+                        $keys[$this->authorTitleKey($author->name, $media->doujinSeries->title)] ??= $media->id;
+                    }
                 }
             });
 

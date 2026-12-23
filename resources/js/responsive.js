@@ -7,6 +7,7 @@ export function initResponsiveNavigation(root = document) {
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
         let closingAnimation = null;
         let restoreFocusAfterClose = true;
+        let bodyPaddingRight = '';
 
         const close = (restoreFocus = true, immediately = false) => {
             if (!menu.open) return;
@@ -34,9 +35,19 @@ export function initResponsiveNavigation(root = document) {
             closingAnimation?.cancel();
             closingAnimation = null;
             restoreFocusAfterClose = true;
-            if (!menu.open) menu.showModal();
+            if (!menu.open) {
+                if (!root.body.classList.contains('responsive-drawer-open')) {
+                    // Keep the content and fixed header in place when the scrollbar disappears.
+                    const scrollbarWidth = window.innerWidth - root.documentElement.clientWidth;
+                    bodyPaddingRight = root.body.style.paddingRight;
+                    const paddingRight = parseFloat(window.getComputedStyle(root.body).paddingRight) || 0;
+                    root.body.style.paddingRight = `${paddingRight + scrollbarWidth}px`;
+                    root.body.style.setProperty('--responsive-drawer-scrollbar-width', `${scrollbarWidth}px`);
+                }
+                root.body.classList.add('responsive-drawer-open');
+                menu.showModal();
+            }
             toggle.setAttribute('aria-expanded', 'true');
-            root.body.classList.add('responsive-drawer-open');
         };
 
         toggle.addEventListener('click', () => {
@@ -74,6 +85,8 @@ export function initResponsiveNavigation(root = document) {
             closingAnimation?.cancel();
             closingAnimation = null;
             root.body.classList.remove('responsive-drawer-open');
+            root.body.style.paddingRight = bodyPaddingRight;
+            root.body.style.removeProperty('--responsive-drawer-scrollbar-width');
             toggle.setAttribute('aria-expanded', 'false');
             if (restoreFocusAfterClose && !desktop.matches) toggle.focus({ preventScroll: true });
         });

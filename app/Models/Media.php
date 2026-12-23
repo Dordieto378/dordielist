@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -50,6 +51,33 @@ class Media extends Model
     public function doujinAuthors(): BelongsToMany
     {
         return $this->belongsToMany(DoujinAuthor::class, 'doujin_item_author', 'media_id', 'author_id');
+    }
+
+    public function doujinSeries(): BelongsTo
+    {
+        return $this->belongsTo(DoujinSeries::class);
+    }
+
+    public function doujinPublisher(): BelongsTo
+    {
+        return $this->belongsTo(DoujinPublisher::class);
+    }
+
+    public function doujinTags(): BelongsToMany
+    {
+        return $this->belongsToMany(DoujinTag::class, 'doujin_item_tag', 'media_id', 'tag_id')->orderBy('name');
+    }
+
+    public function doujinPrequels(): BelongsToMany
+    {
+        return $this->belongsToMany(self::class, 'doujin_relations', 'sequel_id', 'prequel_id')
+            ->where('media.type', 'doujin')->orderBy('media.title_english')->orderBy('media.id');
+    }
+
+    public function doujinSequels(): BelongsToMany
+    {
+        return $this->belongsToMany(self::class, 'doujin_relations', 'prequel_id', 'sequel_id')
+            ->where('media.type', 'doujin')->orderBy('media.title_english')->orderBy('media.id');
     }
 
     public function vnTags(): BelongsToMany

@@ -2,7 +2,6 @@
 
 @section('content')
     @php
-        use App\Models\Chapter;
         use App\Models\Collection;
         use App\Models\CollectionItem;
         use App\Models\Favorite;
@@ -13,11 +12,6 @@
               ?? $media->slug
               ?? 'No Title';
         $type = 'DOUJIN';
-
-        $firstChapter = Chapter::where('item_type', 'doujin')
-                               ->where('media_fk', $media->id)
-                               ->orderBy('chapter_number')
-                               ->first();
 
         $readingProgress = null;
         if (auth()->check()) {
@@ -67,6 +61,16 @@
         $currentTitleEnglish = old('title_english', $media->title_english);
         $currentAuthor = old('author', $authors->first());
         $currentNewAuthor = old('new_author', '');
+        $currentPublisherId = old('publisher_id', $media->doujin_publisher_id);
+        $currentPublisherId = is_scalar($currentPublisherId) ? $currentPublisherId : null;
+        $currentDescription = old('description', $media->description);
+        $currentDescription = is_string($currentDescription) ? $currentDescription : '';
+        $currentTags = session()->hasOldInput('metadata_present') || session()->hasOldInput('tags')
+            ? old('tags', []) : $media->doujinTags->pluck('name')->all();
+        $selectedEditTags = collect($currentTags)->filter(fn ($name) => is_string($name))
+            ->map(fn ($name) => ['value' => $name, 'name' => $name])->values();
+        $currentPrequels = session()->hasOldInput('relations_present') ? old('prequels', []) : $prequels->modelKeys();
+        $currentSequels = session()->hasOldInput('relations_present') ? old('sequels', []) : $sequels->modelKeys();
         $isAdmin = optional(auth()->user()?->role)->role === 'Admin';
         $contentUploadRoute = route('chapters.upload', ['media' => $media->id]);
         $contentUploadChunkRoute = route('chapters.upload.chunk', ['media' => $media->id]);
@@ -224,7 +228,7 @@
                 </div>
 
                 {{-- Right Column --}}
-                <div class="responsive-detail-copy flex flex-col justify-start ml-8 mt-4 md:mt-2 text-gray-900 font-medium">
+                <div class="responsive-detail-copy flex flex-col justify-start ml-8 mt-4 md:mt-2 text-gray-900 font-normal">
                     <h1 class="responsive-detail-title-desktop text-2xl font-bold text-red-600 mb-2">{{ $title }}</h1>
                     <div class="responsive-info grid grid-cols-[7rem,1fr] gap-x-3 gap-y-4 text-sm mt-2 mb-2">
                         <div>Author</div>
@@ -241,118 +245,114 @@
                             @endif
                         </div>
 
-                        <div>{{ $chapterCount === 1 ? 'Pages' : 'Chapters' }}</div>
-                        <div>{{ $chapterCount === 1 ? $pageCount : $chapterCount }}</div>
+                        <div>Publisher</div>
+                        <div>
+                            @if($media->doujinPublisher)
+                                <a href="{{ route('category', ['category' => 'doujins', 'publisher' => $media->doujin_publisher_id]) }}" class="text-blue-600 hover:underline">
+                                    {{ $media->doujinPublisher->name }}
+                                </a>
+                            @else
+                                N/A
+                            @endif
+                        </div>
+
+                        <div>Pages</div>
+                        <div>{{ $pageCount }}</div>
+
+                        @if($prequels->isNotEmpty())
+                            <div>{{ $prequels->count() === 1 ? 'Prequel' : 'Prequels' }}</div>
+                            <div>
+                                @foreach($prequels as $prequel)
+                                    <a href="{{ route('doujins.show', ['media' => $prequel->id]) }}" class="block text-blue-600 hover:underline">
+                                        {{ $prequel->title_english ?: $prequel->slug }}
+                                    </a>
+                                @endforeach
+                            </div>
+                        @endif
+                        @if($sequels->isNotEmpty())
+                            <div>{{ $sequels->count() === 1 ? 'Sequel' : 'Sequels' }}</div>
+                            <div>
+                                @foreach($sequels as $sequel)
+                                    <a href="{{ route('doujins.show', ['media' => $sequel->id]) }}" class="block text-blue-600 hover:underline">
+                                        {{ $sequel->title_english ?: $sequel->slug }}
+                                    </a>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
+                    @if(filled($media->description))
+                        <div class="mt-4 mb-2 whitespace-pre-line text-sm text-gray-900 font-normal">{{ $media->description }}</div>
+                    @endif
+                    @if($media->doujinTags->isNotEmpty())
+                        <div class="mb-2 mt-2 font-medium" aria-label="Tags">
+                            <div class="flex flex-wrap gap-2 text-xs text-gray-700">
+                                @foreach($media->doujinTags->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE) as $tag)
+                                    <a href="{{ route('category', ['category' => 'doujins', 'publisher' => $media->doujin_publisher_id, 'doujin_tags' => [$tag->id]]) }}"
+                                       class="inline-block bg-gray-100 px-4 py-3 rounded-sm hover:bg-gray-200 transition">
+                                        {{ $tag->name }}
+                                    </a>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
 
-        {{-- === CHAPTERS PAGINATION === --}}
-        @php
-
-            $chPerPage = 50;
-            $chPage    = max(1, (int) request('ch_page', 1));
-
-            /** @var \Illuminate\Pagination\LengthAwarePaginator $chaptersPaginator */
-            $chaptersPaginator = \App\Models\Chapter::with(['pages' => fn($q) => $q->orderBy('page_number')])
-                ->where('item_type', 'doujin')
-                ->where('media_fk', $media->id)
-                ->orderBy('chapter_number')
-                ->paginate($chPerPage, ['*'], 'ch_page', $chPage);
-
-            $chapters = $chaptersPaginator->getCollection(); // current page items
-        @endphp
-
-        @auth
-            @if($chaptersPaginator->total() > 0)
-                <div class="flex justify-center mb-12 mt-8 font-medium">
-                    <div id="chaptersGrid" class="responsive-chapter-grid chapter-grid-rtl w-[1278px] ml-[13px] grid grid-cols-4 gap-4 transition-opacity duration-500 ease-in-out">
+        @if($pagesPaginator->isNotEmpty())
+            <div class="flex justify-center mb-12 mt-8 font-medium">
+                <div id="pagesGrid" class="responsive-chapter-grid chapter-grid-rtl w-[1278px] ml-[13px] grid grid-cols-4 gap-4 transition-opacity duration-500 ease-in-out">
+                    @foreach($pagesPaginator as $page)
                         @php
-                            $allowedExts = ['jpg','jpeg','png','gif','webp'];
+                            $isImage = in_array(strtolower(pathinfo($page->file_path, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
+                            $thumbnail = $isImage ? Storage::url($page->file_path) : asset('images/no-image.jpg');
                         @endphp
-
-                        @foreach($chapters as $chapter)
-                                @php
-                                    $firstPage = $chapter->pages->first();
-                                    $ext       = strtolower(pathinfo($firstPage->file_path ?? '', PATHINFO_EXTENSION));
-                                    $isImage   = $firstPage && in_array($ext, $allowedExts, true);
-                                    $thumb     = $isImage ? Storage::url($firstPage->file_path) : asset('images/no-thumb.jpg');
-                                    $chapterTitleText = trim((string) $chapter->chapter_title);
-                                    $formatChapterBadgeNumber = fn ($number) => rtrim(rtrim(number_format((float) strtr((string) $number, ['_' => '.', ',' => '.']), 2, '.', ''), '0'), '.');
-                                    $chapterPairBadge = null;
-                                    if (preg_match('/\b(?:chapter|ch|c)?[\s\-_]*([0-9]+(?:[\._][0-9]+)?)\s*(?:&|and)\s*(?:chapter|ch|c)?[\s\-_]*([0-9]+(?:[\._][0-9]+)?)\b/i', $chapterTitleText, $pairMatches) === 1) {
-                                        $chapterPairBadge = $formatChapterBadgeNumber($pairMatches[1]).' & '.$formatChapterBadgeNumber($pairMatches[2]);
-                                    }
-                                    $chapterBadge = $chapterPairBadge
-                                        ?: (strcasecmp($chapterTitleText, 'Extra Chapter') === 0
-                                            ? 'Extra Chapter'
-                                            : (($chapter->chapter_number !== null && $chapter->chapter_number !== '')
-                                                ? rtrim(rtrim((string) $chapter->chapter_number, '0'), '.')
-                                                : ((preg_match('/\d+(?:\.\d+)?/', $chapterTitleText, $m) === 1) ? $m[0] : '?')));
-
-                                    // Prefer numeric chapter param; fall back to title if needed
-                                    $chapterParam = $chapterRouteParam($chapter);
-                                @endphp
-
-                                <div
-                                    onclick="window.location.href='{{ route('chapters.page', [
-              'media'   => $chapter->media_fk,
-              'chapter' => $chapterParam
-            ]) }}'"
-                                    class="cursor-pointer"
-                                >
-                                    <div class="chapter-thumb-frame shadow-lg">
-                                        <img src="{{ $thumb }}" alt="{{ $chapter->chapter_title }}" class="chapter-thumb-img">
-                                        <span class="absolute inset-0 z-10 pointer-events-none"
-                                              style="background: linear-gradient(to top, rgba(0, 0, 0, 0.76) 0%, rgba(0, 0, 0, 0.46) 9%, rgba(0, 0, 0, 0.22) 18%, rgba(0, 0, 0, 0.08) 28%, rgba(0, 0, 0, 0.02) 36%, rgba(0, 0, 0, 0) 46%);"></span>
-                                        <span class="absolute z-20 text-white text-lg font-semibold leading-none"
-                                              style="right: 10px; bottom: 8px; top: auto; left: auto; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.98), 0 1px 2px rgba(0, 0, 0, 0.95);">
-                                            {{ $chapterBadge }}
-                                        </span>
-                                    </div>
-                                </div>
-                            @endforeach
-                    </div>
+                        <a href="{{ route('chapters.page', ['media' => $media->id, 'chapter' => $chapterRouteParam($page->chapter), 'page' => $page->page_number]) }}"
+                           class="block cursor-pointer" aria-label="Read page {{ $page->page_number }}">
+                            <div class="chapter-thumb-frame shadow-lg">
+                                <img src="{{ $thumbnail }}" alt="Page {{ $page->page_number }}" class="chapter-thumb-img" loading="lazy" decoding="async">
+                                <span class="absolute inset-0 z-10 pointer-events-none"
+                                      style="background: linear-gradient(to top, rgba(0, 0, 0, 0.76) 0%, rgba(0, 0, 0, 0.46) 9%, rgba(0, 0, 0, 0.22) 18%, rgba(0, 0, 0, 0.08) 28%, rgba(0, 0, 0, 0.02) 36%, rgba(0, 0, 0, 0) 46%);"></span>
+                                <span class="absolute z-20 text-white text-lg font-semibold leading-none"
+                                      style="right: 10px; bottom: 8px; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.98), 0 1px 2px rgba(0, 0, 0, 0.95);">
+                                    {{ $page->page_number }}
+                                </span>
+                            </div>
+                        </a>
+                    @endforeach
                 </div>
+            </div>
+        @endif
 
-                {{-- CHAPTERS pagination bar --}}
-                @php
-                    $chCurrent = $chaptersPaginator->currentPage();
-                    $chLast    = $chaptersPaginator->lastPage();
-                    $chUrl     = fn($p) => request()->fullUrlWithQuery(['ch_page' => $p]);
-                @endphp
-                <div class="responsive-pagination flex items-center justify-center space-x-2 mt-6 mb-6 {{ $chLast > 1 ? '' : 'hidden' }}">
-                    <span class="text-gray-600 text-lg font-medium">Chapters</span>
-
-                    @if($chCurrent > 1)
-                        <a href="{{ $chUrl(1) }}"            class="pagination-arrow mb-1">&laquo;</a>
-                        <a href="{{ $chUrl($chCurrent-1) }}" class="pagination-arrow mb-1">&lsaquo;</a>
-                    @endif
-
-                    <div class="flex space-x-2 text-lg">
-                        @php
-                            $maxVisible = 7;
-                            $start = max(1, $chCurrent - intdiv($maxVisible,2));
-                            $end   = min($chLast, $start + $maxVisible - 1);
-                            if($end - $start + 1 < $maxVisible) $start = max(1, $end - $maxVisible + 1);
-                        @endphp
-                        @for ($i = $start; $i <= $end; $i++)
-                            @if ($i == $chCurrent)
-                                <span class="pagination-btn pagination-active">{{ $i }}</span>
-                            @else
-                                <a href="{{ $chUrl($i) }}" class="pagination-btn non-selected-page-number">{{ $i }}</a>
-                            @endif
-                        @endfor
-                    </div>
-
-                    @if($chCurrent < $chLast)
-                        <a href="{{ $chUrl($chCurrent+1) }}" class="pagination-arrow mb-1">&rsaquo;</a>
-                        <a href="{{ $chUrl($chLast) }}"      class="pagination-arrow mb-1">&raquo;</a>
-                    @endif
+        @if($pagesPaginator->hasPages())
+            @php
+                $current = $pagesPaginator->currentPage();
+                $last = $pagesPaginator->lastPage();
+                $start = max(1, $current - 3);
+                $end = min($last, $start + 6);
+                $start = max(1, $end - 6);
+            @endphp
+            <nav class="doujin-pages-pagination responsive-pagination flex items-center justify-center space-x-2 mt-6 mb-6 font-semibold" aria-label="Doujin pages">
+                <span class="text-gray-600 text-lg font-medium">Pages</span>
+                @if($current > 1)
+                    <a href="{{ $pagesPaginator->url(1) }}" class="pagination-arrow mb-1" aria-label="First page group">&laquo;</a>
+                    <a href="{{ $pagesPaginator->previousPageUrl() }}" class="pagination-arrow mb-1" aria-label="Previous page group">&lsaquo;</a>
+                @endif
+                <div class="flex space-x-2 text-lg">
+                    @for($number = $start; $number <= $end; $number++)
+                        @if($number === $current)
+                            <span class="pagination-btn pagination-active" aria-current="page">{{ $number }}</span>
+                        @else
+                            <a href="{{ $pagesPaginator->url($number) }}" class="pagination-btn non-selected-page-number">{{ $number }}</a>
+                        @endif
+                    @endfor
                 </div>
-            @endif
-        @endauth
+                @if($current < $last)
+                    <a href="{{ $pagesPaginator->nextPageUrl() }}" class="pagination-arrow mb-1" aria-label="Next page group">&rsaquo;</a>
+                    <a href="{{ $pagesPaginator->url($last) }}" class="pagination-arrow mb-1" aria-label="Last page group">&raquo;</a>
+                @endif
+            </nav>
+        @endif
     </div>
 
     @auth
@@ -360,9 +360,9 @@
           id="editEntryModal"
           class="app-modal bg-black bg-opacity-50 hidden z-50 px-8"
         >
-            <div class="relative bg-white p-4 text-left shadow-2xl w-[800px] max-w-full rounded-lg">
+            <div class="relative bg-white p-4 text-left shadow-2xl w-[800px] max-w-full rounded-lg font-normal">
                 <div class="flex justify-between items-start pb-4 pt-2 border-b ml-4 mr-4 border-gray-200">
-                    <h3 class="text-lg font-bold text-gray-800">Edit Doujin</h3>
+                    <h3 class="text-lg text-gray-800">Edit Doujin</h3>
                     <button id="closeEditModal" type="button" class="text-gray-400 hover:text-gray-900" aria-label="Close Edit Modal">
                         <span class="sr-only">Close</span>
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none"
@@ -377,6 +377,8 @@
                     <form method="POST" action="{{ route('doujin.entry.update', ['media' => $media->id]) }}" class="space-y-4 py-4" id="editEntryForm">
                         @csrf
                         @method('PATCH')
+                        <input type="hidden" name="relations_present" value="1">
+                        <input type="hidden" name="metadata_present" value="1">
 
                         @if(session('doujin_update_error'))
                             <div class="app-alert app-alert-error px-4 py-3 text-sm">
@@ -385,16 +387,16 @@
                         @endif
 
                         <label class="block">
-                            <span class="block mb-2 text-red-600 font-medium">Title</span>
+                            <span class="block mb-2 text-red-600">Title</span>
                             <input type="text" name="title_english" value="{{ $currentTitleEnglish ?? '' }}" required maxlength="255"
-                                   class="w-full rounded-md border border-gray-200 px-3 py-2 text-base bg-gray-100 focus:outline-none focus:ring-[0.2rem] focus:ring-red-600 text-gray-800 font-medium" />
+                                   class="w-full rounded-md border border-gray-200 px-3 py-2 text-base bg-gray-100 focus:outline-none focus:ring-[0.2rem] focus:ring-red-600 text-gray-800" />
                         </label>
                         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <label class="block">
-                                <span class="block mb-2 text-red-600 font-medium">Author</span>
+                                <span class="block mb-2 text-red-600">Author</span>
                                 <select id="doujinAuthorSelect" name="author"
                                         {{ filled($currentNewAuthor) ? 'disabled' : 'required' }}
-                                        class="w-full rounded-md border border-gray-200 px-3 py-2 text-base bg-gray-100 focus:outline-none focus:ring-[0.2rem] focus:ring-red-600 text-gray-800 font-medium disabled:opacity-50">
+                                        class="w-full rounded-md border border-gray-200 px-3 py-2 text-base bg-gray-100 focus:outline-none focus:ring-[0.2rem] focus:ring-red-600 text-gray-800 disabled:opacity-50">
                                     <option value="" disabled {{ $currentAuthor ? '' : 'selected' }}>Select author</option>
                                     @foreach($authorOptions as $authorName)
                                         <option value="{{ $authorName }}" {{ ($currentAuthor ?? '') === $authorName ? 'selected' : '' }}>{{ $authorName }}</option>
@@ -402,20 +404,41 @@
                                 </select>
                             </label>
                             <label class="block">
-                                <span class="block mb-2 text-red-600 font-medium">New Author</span>
+                                <span class="block mb-2 text-red-600">New Author</span>
                                 <input id="doujinNewAuthor" type="text" name="new_author" value="{{ $currentNewAuthor }}" maxlength="255"
                                        placeholder="Add a new author"
-                                       class="w-full rounded-md border border-gray-200 px-3 py-2 text-base bg-gray-100 focus:outline-none focus:ring-[0.2rem] focus:ring-red-600 text-gray-800 font-medium" />
+                                       class="w-full rounded-md border border-gray-200 px-3 py-2 text-base bg-gray-100 focus:outline-none focus:ring-[0.2rem] focus:ring-red-600 text-gray-800" />
                             </label>
                         </div>
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <label class="block min-w-0">
+                                <span class="block mb-2 text-red-600">Publisher</span>
+                                <select id="doujinPublisherSelect" name="publisher_id" class="w-full rounded-md border border-gray-200 bg-gray-100 px-3 py-2 text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-600">
+                                    <option value="">Not set</option>
+                                    @foreach($doujinPublishers as $publisher)
+                                        <option value="{{ $publisher->id }}" {{ (string) $currentPublisherId === (string) $publisher->id ? 'selected' : '' }}>{{ $publisher->name }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            @include('media._doujin-tags', ['mode' => 'edit', 'publisherInputId' => 'doujinPublisherSelect', 'inputName' => 'tags', 'publisherSelected' => filled($currentPublisherId), 'selectedTags' => $selectedEditTags, 'tagOptions' => $doujinTagOptions])
+                        </div>
+                        <label class="block">
+                            <span class="block mb-2 text-red-600">Description</span>
+                            <textarea name="description" rows="4" maxlength="10000" class="w-full rounded-md border border-gray-200 bg-gray-100 px-3 py-2 text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-600">{{ $currentDescription }}</textarea>
+                        </label>
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            @include('media._doujin-relation-picker', ['name' => 'prequels', 'label' => 'Prequels', 'selectedIds' => $currentPrequels, 'options' => $doujinOptions])
+                            @include('media._doujin-relation-picker', ['name' => 'sequels', 'label' => 'Sequels', 'selectedIds' => $currentSequels, 'options' => $doujinOptions])
+                        </div>
+                        <script type="application/json" data-doujin-relation-options>@json($doujinOptions)</script>
                     </form>
                 </div>
 
                 <div class="mb-2 px-4 pt-4 flex items-center justify-end gap-3">
-                    <button id="cancelEditModal" type="button" class="px-5 py-3 rounded border border-gray-200 text-gray-700 font-medium hover:bg-gray-100 transition-colors">
+                    <button id="cancelEditModal" type="button" class="px-5 py-3 rounded border border-gray-200 text-gray-700 hover:bg-gray-100 transition-colors">
                         Cancel
                     </button>
-                    <button form="editEntryForm" type="submit" class="flatGreen transition-200 text-white px-5 py-3 rounded">
+                    <button form="editEntryForm" type="submit" class="flatGreen transition-200 text-white px-5 py-3 rounded font-semibold">
                         Save Changes
                     </button>
                 </div>
@@ -865,8 +888,8 @@
                     editModal.addEventListener('click', (e) => {
                         if (e.target === editModal) hideEdit();
                     });
-                    document.addEventListener('keyup', (e) => {
-                        if (e.key === 'Escape' && !editModal.classList.contains('hidden')) hideEdit();
+                    document.addEventListener('keydown', (e) => {
+                        if (e.key === 'Escape' && !e.repeat && !editModal.classList.contains('hidden')) hideEdit();
                     });
                 }
                 if (cancelEditBtn) {

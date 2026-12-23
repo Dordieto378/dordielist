@@ -249,6 +249,7 @@ class ImportDoujin extends Command
 
         Media::where('id',$mediaId)->update(['chapters_cnt' => $chapterCount]);
         ($media ?? Media::findOrFail($mediaId))->refreshDoujinCover();
+        app(\App\Support\DoujinChapterSplitter::class)->split($media ?? Media::findOrFail($mediaId));
         return $chapterCount;
     }
 

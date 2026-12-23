@@ -94,6 +94,19 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                             </div>
                         </div>
 
+                    <div class="mb-4">
+                        <label class="mb-2 block text-sm font-medium text-gray-900" for="doujinPublisherFilter">PUBLISHER</label>
+                        <select id="doujinPublisherFilter" name="publisher" data-doujin-publisher-filter
+                            class="h-[2.5rem] w-full rounded-sm border bg-white px-3 py-2 text-gray-900 font-medium focus:outline-none focus:ring-2 focus:ring-red-600">
+                            <option value="">All Publishers</option>
+                            @foreach($doujinPublishers as $publisher)
+                                <option value="{{ $publisher->id }}" {{ $selectedPublisher?->id === $publisher->id ? 'selected' : '' }}>{{ $publisher->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="mb-4">
+                        @include('media._doujin-tags', ['mode' => 'filter', 'publisherInputId' => 'doujinPublisherFilter', 'inputName' => 'doujin_tags', 'publisherSelected' => $selectedPublisher !== null, 'selectedTags' => $selectedDoujinTags->map(fn ($tag) => ['value' => $tag->id, 'name' => $tag->name]), 'tagOptions' => $doujinTagOptions])
+                    </div>
                     @include('category._collection-filter')
                 </form>
 
@@ -604,6 +617,30 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                                 @endforeach
                             </ul>
                         </div>
+                    @elseif($supportsReadingFilter ?? false)
+                        <div class="mt-4">
+                            <ul class="space-y-2">
+                                @foreach([
+                                    ['name' => 'available_to_read', 'label' => 'Available To Read', 'checked' => ($selectedAvailableToRead ?? false)],
+                                    ['name' => 'no_available_to_read', 'label' => 'No Available To Read', 'checked' => ($selectedNoAvailableToRead ?? false)],
+                                ] as $readingFilter)
+                                    <li>
+                                        <label class="group flex items-center font-boldness py-2 text-sm cursor-pointer">
+                                            <input type="checkbox" name="{{ $readingFilter['name'] }}" value="1" class="sr-only peer" data-reading-availability-filter
+                                                {{ $readingFilter['checked'] ? 'checked' : '' }}>
+                                            <span class="mr-1 flex h-4 w-4 shrink-0 items-center justify-center rounded border border-gray-300 bg-gray-50 text-transparent transition
+                                                peer-checked:bg-red-600 peer-checked:border-red-600 peer-checked:text-white group-hover:bg-gray-100
+                                                peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-red-600">
+                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                                </svg>
+                                            </span>
+                                            <span class="text-gray-900 ml-3">{{ $readingFilter['label'] }}</span>
+                                        </label>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
                     @endif
                 </form>
             @endif
@@ -873,6 +910,9 @@ function redirectWithFilters () {
     const collection = dropdowns.Collection?.selectedItems.join(',') ?? '';
     const collectionBlacklist = dropdowns.CollectionBlacklist?.selectedItems.join(',') ?? '';
     const dordieWatchFilter = document.querySelector('input[name="dordiewatch_filter"]:checked')?.value ?? '';
+    const readingFilter = document.querySelector('[data-reading-availability-filter]:checked')?.name ?? '';
+    const publisher = document.querySelector('[data-doujin-publisher-filter]')?.value ?? '';
+    const doujinTags = publisher ? [...document.querySelectorAll('[data-doujin-tags-mode="filter"] input[type="hidden"]')].map(input => input.value) : [];
     const qp = new URLSearchParams();
     if (tags)        qp.append('tags',        tags);
     if (languages)   qp.append('language',    languages);
@@ -886,6 +926,9 @@ function redirectWithFilters () {
     if (collection)  qp.append('collection',  collection);
     if (collectionBlacklist) qp.append('collection_blacklist', collectionBlacklist);
     if (dordieWatchFilter) qp.append('dordiewatch_filter', dordieWatchFilter);
+    if (readingFilter) qp.append(readingFilter, '1');
+    if (publisher) qp.append('publisher', publisher);
+    doujinTags.forEach(tag => qp.append('doujin_tags[]', tag));
     if (yearOrder  !== 'none') qp.append('year_order',  yearOrder);
     if (titleOrder !== 'none') qp.append('title_order', titleOrder);
     if (scoreOrder !== 'none') qp.append('score_order', scoreOrder);
@@ -998,6 +1041,21 @@ document.querySelectorAll('input[name="dordiewatch_filter"]').forEach(cb => {
                 if (otherFilter !== selectedFilter) {
                     otherFilter.checked = false;
                 }
+            });
+        }
+
+        debouncedRedirectWithFilters();
+    });
+});
+
+document.querySelector('[data-doujin-publisher-filter]')?.addEventListener('change', debouncedRedirectWithFilters);
+document.querySelector('[data-doujin-tags-mode="filter"]')?.addEventListener('doujin-tags-change', debouncedRedirectWithFilters);
+
+document.querySelectorAll('[data-reading-availability-filter]').forEach(cb => {
+    cb.addEventListener('change', event => {
+        if (event.currentTarget.checked) {
+            document.querySelectorAll('[data-reading-availability-filter]').forEach(otherFilter => {
+                if (otherFilter !== event.currentTarget) otherFilter.checked = false;
             });
         }
 

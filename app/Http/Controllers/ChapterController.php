@@ -413,6 +413,9 @@ class ChapterController extends Controller
                     $media->cover_url = $firstImportedPage;
                 }
                 $media->save();
+                if ($mediaType === 'doujin') {
+                    app(\App\Support\DoujinChapterSplitter::class)->split($media);
+                }
             });
 
             $this->cleanupCreatedFiles($disk, $replacedFiles);

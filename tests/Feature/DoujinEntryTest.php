@@ -131,7 +131,7 @@ class DoujinEntryTest extends TestCase
         $this->assertSame(1, DoujinAuthor::where('name', $newName)->count());
     }
 
-    public function test_edit_doujin_popup_only_contains_title_and_author_fields(): void
+    public function test_edit_doujin_popup_contains_title_author_and_relation_fields(): void
     {
         $author = $this->author('Simple Entry Artist');
         $media = $this->doujin('Simple Entry');
@@ -141,6 +141,8 @@ class DoujinEntryTest extends TestCase
             ->assertSee('name="title_english"', false)
             ->assertSee('name="new_author"', false)
             ->assertSee('name="author"', false)
+            ->assertSee('data-doujin-relation-picker="prequels"', false)
+            ->assertSee('data-doujin-relation-picker="sequels"', false)
             ->assertDontSee('name="author_name"', false)
             ->assertDontSee('data-author-link-group', false);
     }
@@ -273,7 +275,16 @@ class DoujinEntryTest extends TestCase
         ])->assertSuccessful();
 
         $this->assertSame($firstPage, $media->fresh()->cover_url);
-        Storage::disk('public')->assertExists($laterChapterPage);
+        $entries = $media->fresh()->doujinSeries->entries;
+        $this->assertCount(2, $entries);
+        Storage::disk('public')->assertExists($entries->last()->cover_url);
+        Storage::disk('public')->assertMissing($laterChapterPage);
+
+        foreach ($entries as $entry) {
+            $this->artisan('doujin:import', ['mediaId' => $entry->id])->assertSuccessful();
+            $this->assertSame(1, \App\Models\Chapter::where('media_fk', $entry->id)->count());
+        }
+        $this->assertSame(2, $media->fresh()->doujinSeries->entries()->count());
     }
 
     public function test_sync_refreshes_an_existing_cover_from_chapter_zero(): void
@@ -295,7 +306,10 @@ class DoujinEntryTest extends TestCase
             ->assertSessionHas('status', 'Sync complete - created: 0, updated: 1');
 
         $this->assertSame($firstPage, $media->fresh()->cover_url);
-        Storage::disk('public')->assertExists($laterChapterPage);
+        $entries = $media->fresh()->doujinSeries->entries;
+        $this->assertCount(2, $entries);
+        Storage::disk('public')->assertExists($entries->last()->cover_url);
+        Storage::disk('public')->assertMissing($laterChapterPage);
     }
 
     private function makeDoujinZip(bool $flat = false): string

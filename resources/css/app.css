@@ -239,7 +239,6 @@
 }
 .responsive-mobile-navigation::backdrop {
     background: rgb(0 0 0 / .5);
-    animation: responsive-backdrop-enter .2s ease-out;
 }
 .responsive-drawer-header {
     display: flex;
@@ -263,16 +262,13 @@
 }
 .responsive-drawer-links a { display: block; padding: .75rem; }
 body.responsive-drawer-open { overflow: hidden; }
+body.responsive-drawer-open .responsive-header { width: calc(100% - var(--responsive-drawer-scrollbar-width, 0px)); }
 @keyframes responsive-drawer-enter {
     from { transform: translateX(100%); }
     to { transform: translateX(0); }
 }
-@keyframes responsive-backdrop-enter {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
 @media (prefers-reduced-motion: reduce) {
-    .responsive-mobile-navigation[open], .responsive-mobile-navigation::backdrop { animation: none; }
+    .responsive-mobile-navigation[open] { animation: none; }
 }
 .responsive-filters > summary { display: none; list-style: none; }
 .responsive-filters > summary::-webkit-details-marker { display: none; }

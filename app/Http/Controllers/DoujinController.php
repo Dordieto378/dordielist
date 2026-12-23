@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Chapter;
 use App\Models\ChapterPage;
 use App\Models\DoujinAuthor;
+use App\Models\DoujinPublisher;
+use App\Models\DoujinTag;
 use App\Models\Media;
 use App\Support\DoujinFolderIndex;
 use App\Support\DoujinImportMetadata;
@@ -17,6 +19,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -32,32 +35,21 @@ class DoujinController extends Controller
 
     public function show(int $mediaId)
     {
-        $media = Media::with(['doujinAuthors'])
+        $media = Media::with(['doujinAuthors', 'doujinPublisher', 'doujinTags', 'doujinPrequels:id,title_english,slug', 'doujinSequels:id,title_english,slug'])
             ->where('type', 'doujin')
             ->findOrFail($mediaId);
 
         $chapters = Chapter::where('item_type', 'doujin')
             ->where('media_fk', $media->id)
             ->orderBy('chapter_number')
-            ->get(['id', 'chapter_number', 'chapter_title']);
-
-        $chaptersView = $chapters->map(function (Chapter $chapter) {
-            $pages = ChapterPage::where('chapter_id', $chapter->id)
-                ->orderBy('page_number')
-                ->get(['id', 'page_number', 'file_path']);
-
-            return [
-                'id' => $chapter->id,
-                'number' => $chapter->chapter_number,
-                'title' => $chapter->chapter_title,
-                'pages' => $pages->map(fn ($page) => [
-                    'id' => $page->id,
-                    'num' => $page->page_number,
-                    'url' => Storage::url($page->file_path),
-                    'path' => $page->file_path,
-                ])->values()->all(),
-            ];
-        });
+            ->get();
+        $pagesPaginator = ChapterPage::whereIn('chapter_id', $chapters->modelKeys())
+            ->with('chapter:id,chapter_number,chapter_title')
+            ->orderBy('chapter_id')->orderBy('page_number')->orderBy('id')
+            ->paginate(48, ['*'], 'pages_page')->withQueryString()->fragment('pagesGrid');
+        $doujinOptions = Media::where('type', 'doujin')->where('id', '!=', $media->id)
+            ->orderBy('title_english')->orderBy('id')->get(['id', 'title_english', 'slug'])
+            ->map(fn ($entry) => ['id' => $entry->id, 'title' => $entry->title_english ?: ($entry->slug ?: 'No Title')]);
 
         $coverUrl = $media->cover_url ? Storage::url($media->cover_url) : asset('images/no-image.jpg');
 
@@ -78,9 +70,14 @@ class DoujinController extends Controller
         return view('media.doujin', [
             'media' => $media,
             'coverUrl' => $coverUrl,
-            'chapters' => $chaptersView,
-            'chapterCount' => $chapters->count(),
-            'pageCount' => count($chaptersView->first()['pages'] ?? []),
+            'firstChapter' => $chapters->first(),
+            'pageCount' => $pagesPaginator->total(),
+            'pagesPaginator' => $pagesPaginator,
+            'prequels' => $media->doujinPrequels,
+            'sequels' => $media->doujinSequels,
+            'doujinOptions' => $doujinOptions,
+            'doujinPublishers' => DoujinPublisher::orderBy('name')->get(),
+            'doujinTagOptions' => DoujinTag::orderBy('name')->get(['id', 'publisher_id', 'name']),
             'isFavorited' => $isFavorited,
             'allCollections' => $allCollections,
             'allAuthors' => $allAuthors,
@@ -96,7 +93,31 @@ class DoujinController extends Controller
             'title_english' => ['required', 'string', 'max:255'],
             'author' => ['nullable', 'required_without:new_author', 'string', 'max:255'],
             'new_author' => ['nullable', 'string', 'max:255'],
+            'metadata_present' => ['sometimes', 'boolean'],
+            'publisher_id' => ['sometimes', 'nullable', 'integer', Rule::exists('doujin_publishers', 'id')],
+            'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
+            'tags' => ['sometimes', 'array', 'max:100'],
+            'tags.*' => ['bail', 'string', 'max:255'],
+            'relations_present' => ['sometimes', 'boolean'],
+            'prequels' => ['sometimes', 'array'],
+            'prequels.*' => ['bail', 'integer', 'distinct', Rule::exists('media', 'id')->where('type', 'doujin')->whereNot('id', $media->id)],
+            'sequels' => ['sometimes', 'array'],
+            'sequels.*' => ['bail', 'integer', 'distinct', Rule::exists('media', 'id')->where('type', 'doujin')->whereNot('id', $media->id)],
+        ], [
+            'prequels.*.exists' => 'Choose a different doujin as a prequel.',
+            'sequels.*.exists' => 'Choose a different doujin as a sequel.',
         ]);
+        $validator->after(function ($validator) use ($request, $media) {
+            if ($validator->errors()->isNotEmpty()) return;
+            if ($validator->errors()->isEmpty()
+                && array_intersect($request->input('prequels', []), $request->input('sequels', [])) !== []) {
+                $validator->errors()->add('sequels', 'A doujin cannot be both a prequel and a sequel of this item.');
+            }
+            $publisherId = $request->has('publisher_id') ? $request->input('publisher_id') : $media->doujin_publisher_id;
+            if ($request->input('tags', []) !== [] && ! $publisherId) {
+                $validator->errors()->add('tags', 'Choose a publisher before adding tags.');
+            }
+        });
 
         if ($validator->fails()) {
             return back()
@@ -117,13 +138,33 @@ class DoujinController extends Controller
                 ->with('doujin_update_error', 'Add a title.');
         }
 
-        DB::transaction(function () use ($media, $titleEnglish, $authorName) {
+        $updateRelations = $request->boolean('relations_present') || $request->hasAny(['prequels', 'sequels']);
+        $publisherId = array_key_exists('publisher_id', $data) ? $data['publisher_id'] : $media->doujin_publisher_id;
+        $updateTags = $request->boolean('metadata_present') || array_key_exists('tags', $data)
+            || (int) $publisherId !== (int) $media->doujin_publisher_id;
+        DB::transaction(function () use ($media, $titleEnglish, $authorName, $data, $updateRelations, $publisherId, $updateTags) {
+            if ($media->title_english !== $titleEnglish) {
+                $media->slug = $this->makeUniqueMediaSlug($media, $titleEnglish);
+            }
             $media->title_english = $titleEnglish;
             $media->title_romaji = null;
             $media->title_native = null;
-            $media->slug = $this->makeUniqueMediaSlug($media, $titleEnglish);
+            $media->doujin_publisher_id = $publisherId;
+            if (array_key_exists('description', $data)) {
+                $media->description = $this->trimToNull($data['description']);
+            }
             $media->save();
             $this->metadataSyncer->syncDoujin($media, [$authorName]);
+            if ($updateTags) {
+                $tagIds = collect($data['tags'] ?? [])->map(fn ($name) => trim($name))
+                    ->filter(fn ($name) => $name !== '')->unique(fn ($name) => mb_strtolower($name))
+                    ->map(fn ($name) => DoujinTag::firstOrCreate(['publisher_id' => $publisherId, 'name' => $name])->id);
+                $media->doujinTags()->sync($tagIds);
+            }
+            if ($updateRelations) {
+                $media->doujinPrequels()->sync($data['prequels'] ?? []);
+                $media->doujinSequels()->sync($data['sequels'] ?? []);
+            }
         });
 
         return back();
@@ -396,7 +437,8 @@ class DoujinController extends Controller
 
         if ($isFolderImport) {
             $existing = Media::where('type', 'doujin')
-                ->where('title_english', $titleEnglish)
+                ->where(fn ($query) => $query->where('title_english', $titleEnglish)
+                    ->orWhereHas('doujinSeries', fn ($query) => $query->where('title', $titleEnglish)))
                 ->whereHas('doujinAuthors', fn ($query) => $query->where('name', $authors[0]))
                 ->orderBy('id')
                 ->first();
@@ -667,6 +709,7 @@ class DoujinController extends Controller
             $media->chapters_cnt = Chapter::where('media_fk', $mediaId)->count();
             $media->save();
             $media->refreshDoujinCover();
+            app(\App\Support\DoujinChapterSplitter::class)->split($media);
         }
     }
 

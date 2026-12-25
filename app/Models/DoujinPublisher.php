@@ -11,6 +11,11 @@ class DoujinPublisher extends Model
 
     public $timestamps = false;
 
+    public function doujins(): HasMany
+    {
+        return $this->hasMany(Media::class, 'doujin_publisher_id')->where('type', 'doujin');
+    }
+
     public function tags(): HasMany
     {
         return $this->hasMany(DoujinTag::class, 'publisher_id');

@@ -94,30 +94,13 @@ class DoujinController extends Controller
             'author' => ['nullable', 'required_without:new_author', 'string', 'max:255'],
             'new_author' => ['nullable', 'string', 'max:255'],
             'metadata_present' => ['sometimes', 'boolean'],
-            'publisher_id' => ['sometimes', 'nullable', 'integer', Rule::exists('doujin_publishers', 'id')],
-            'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
-            'tags' => ['sometimes', 'array', 'max:100'],
-            'tags.*' => ['bail', 'string', 'max:255'],
             'relations_present' => ['sometimes', 'boolean'],
-            'prequels' => ['sometimes', 'array'],
-            'prequels.*' => ['bail', 'integer', 'distinct', Rule::exists('media', 'id')->where('type', 'doujin')->whereNot('id', $media->id)],
-            'sequels' => ['sometimes', 'array'],
-            'sequels.*' => ['bail', 'integer', 'distinct', Rule::exists('media', 'id')->where('type', 'doujin')->whereNot('id', $media->id)],
+            ...$this->entryMetadataRules($media->id),
         ], [
             'prequels.*.exists' => 'Choose a different doujin as a prequel.',
             'sequels.*.exists' => 'Choose a different doujin as a sequel.',
         ]);
-        $validator->after(function ($validator) use ($request, $media) {
-            if ($validator->errors()->isNotEmpty()) return;
-            if ($validator->errors()->isEmpty()
-                && array_intersect($request->input('prequels', []), $request->input('sequels', [])) !== []) {
-                $validator->errors()->add('sequels', 'A doujin cannot be both a prequel and a sequel of this item.');
-            }
-            $publisherId = $request->has('publisher_id') ? $request->input('publisher_id') : $media->doujin_publisher_id;
-            if ($request->input('tags', []) !== [] && ! $publisherId) {
-                $validator->errors()->add('tags', 'Choose a publisher before adding tags.');
-            }
-        });
+        $this->validateMetadataSelections($validator, $media->doujin_publisher_id);
 
         if ($validator->fails()) {
             return back()
@@ -156,10 +139,7 @@ class DoujinController extends Controller
             $media->save();
             $this->metadataSyncer->syncDoujin($media, [$authorName]);
             if ($updateTags) {
-                $tagIds = collect($data['tags'] ?? [])->map(fn ($name) => trim($name))
-                    ->filter(fn ($name) => $name !== '')->unique(fn ($name) => mb_strtolower($name))
-                    ->map(fn ($name) => DoujinTag::firstOrCreate(['publisher_id' => $publisherId, 'name' => $name])->id);
-                $media->doujinTags()->sync($tagIds);
+                $this->syncEntryTags($media, $data['tags'] ?? []);
             }
             if ($updateRelations) {
                 $media->doujinPrequels()->sync($data['prequels'] ?? []);
@@ -168,6 +148,50 @@ class DoujinController extends Controller
         });
 
         return back();
+    }
+
+    private function entryMetadataRules(?int $mediaId = null): array
+    {
+        $relation = Rule::exists('media', 'id')->where('type', 'doujin');
+        if ($mediaId !== null) {
+            $relation->whereNot('id', $mediaId);
+        }
+
+        return [
+            'publisher_id' => ['sometimes', 'nullable', 'integer', Rule::exists('doujin_publishers', 'id')],
+            'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
+            'tags' => ['sometimes', 'array', 'max:100'],
+            'tags.*' => ['bail', 'string', 'max:255'],
+            'prequels' => ['sometimes', 'array'],
+            'prequels.*' => ['bail', 'integer', 'distinct', $relation],
+            'sequels' => ['sometimes', 'array'],
+            'sequels.*' => ['bail', 'integer', 'distinct', $relation],
+        ];
+    }
+
+    private function validateMetadataSelections(\Illuminate\Validation\Validator $validator, ?int $currentPublisher = null): void
+    {
+        $validator->after(function ($validator) use ($currentPublisher) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+            $data = $validator->getData();
+            if (array_intersect($data['prequels'] ?? [], $data['sequels'] ?? []) !== []) {
+                $validator->errors()->add('sequels', 'A doujin cannot be both a prequel and a sequel of this item.');
+            }
+            $publisher = array_key_exists('publisher_id', $data) ? $data['publisher_id'] : $currentPublisher;
+            if (!empty($data['tags']) && !$publisher) {
+                $validator->errors()->add('tags', 'Choose a publisher before adding tags.');
+            }
+        });
+    }
+
+    private function syncEntryTags(Media $media, array $names): void
+    {
+        $tagIds = collect($names)->map(fn ($name) => trim($name))
+            ->filter(fn ($name) => $name !== '')->unique(fn ($name) => mb_strtolower($name))
+            ->map(fn ($name) => DoujinTag::firstOrCreate(['publisher_id' => $media->doujin_publisher_id, 'name' => $name])->id);
+        $media->doujinTags()->sync($tagIds);
     }
 
     public function download(Media $media)
@@ -393,7 +417,9 @@ class DoujinController extends Controller
             'existing_author' => ['nullable', 'string', 'max:255'],
             'new_author' => ['nullable', 'array', 'max:1'],
             'new_author.*' => ['nullable', 'string', 'max:255'],
+            ...$this->entryMetadataRules(),
         ]);
+        $this->validateMetadataSelections($validator);
 
         if ($validator->fails()) {
             return $this->redirectUploadFailure($validator->errors()->first(), $request);
@@ -419,8 +445,8 @@ class DoujinController extends Controller
                 return $this->redirectUploadFailure('The ZIP filename does not match its folder path.', $request);
             }
 
-            $titleEnglish = $metadata['title'];
-            $authors = [$metadata['author']];
+            $titleEnglish ??= $metadata['title'];
+            $authors = $authors ?: [$metadata['author']];
         }
 
         if (!$titleEnglish) {
@@ -475,17 +501,22 @@ class DoujinController extends Controller
             );
             $media->cover_url = null;
             $media->chapters_cnt = 0;
-            $media->save();
+            $media->doujin_publisher_id = $data['publisher_id'] ?? null;
+            $media->description = $this->trimToNull($data['description'] ?? null);
 
-            $this->metadataSyncer->syncDoujin($media, $authors);
+            DB::transaction(function () use ($media, $authors, $data, $importRoot) {
+                $media->save();
+                $this->metadataSyncer->syncDoujin($media, $authors);
+                $this->syncEntryTags($media, $data['tags'] ?? []);
+                $media->doujinPrequels()->sync($data['prequels'] ?? []);
 
-            $disk = Storage::disk('public');
-            $targetRel = 'doujin/'.$media->id;
-            $targetAbs = $disk->path($targetRel);
-            File::ensureDirectoryExists($targetAbs);
-
-            $this->stageExtractedDoujin($importRoot, $targetAbs);
-            $this->mirrorDoujin($disk, $targetRel, $media->id);
+                $disk = Storage::disk('public');
+                $targetRel = 'doujin/'.$media->id;
+                $targetAbs = $disk->path($targetRel);
+                File::ensureDirectoryExists($targetAbs);
+                $this->stageExtractedDoujin($importRoot, $targetAbs);
+                $this->mirrorDoujin($disk, $targetRel, $media->id, $data['sequels'] ?? []);
+            });
 
             if ($request->expectsJson()) {
                 return response()->json([
@@ -507,7 +538,6 @@ class DoujinController extends Controller
                 if (File::isDirectory($targetAbs)) {
                     File::deleteDirectory($targetAbs);
                 }
-                $media->delete();
             }
 
             $message = trim($e->getMessage()) !== ''
@@ -596,7 +626,7 @@ class DoujinController extends Controller
         return back()->with($failed ? 'error' : 'status', $msg);
     }
 
-    private function mirrorDoujin($disk, string $doujinPath, int $mediaId): void
+    private function mirrorDoujin($disk, string $doujinPath, int $mediaId, array $sequels = []): void
     {
         $chapterDirs = $disk->directories($doujinPath);
         if (!$chapterDirs) {
@@ -709,7 +739,7 @@ class DoujinController extends Controller
             $media->chapters_cnt = Chapter::where('media_fk', $mediaId)->count();
             $media->save();
             $media->refreshDoujinCover();
-            app(\App\Support\DoujinChapterSplitter::class)->split($media);
+            app(\App\Support\DoujinChapterSplitter::class)->split($media, $sequels);
         }
     }
 

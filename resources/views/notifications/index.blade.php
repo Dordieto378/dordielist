@@ -25,7 +25,7 @@
                         >
                             @if($notification->image_url)
                                 <span class="h-[96px] w-[74px] shrink-0 overflow-hidden bg-gray-100">
-                                    <img src="{{ $notification->image_url }}" alt="" class="h-full w-full object-cover">
+                                    <x-media-image :src="$notification->image_url" alt="" variant="notification" />
                                 </span>
                             @else
                                 <span class="flex h-[96px] w-[74px] shrink-0 items-center justify-center bg-gray-100 text-red-600">

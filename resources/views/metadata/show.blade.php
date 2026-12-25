@@ -82,11 +82,7 @@
                 <div class="card grid-view w-[305px] flex-shrink-0 overflow-hidden {{ $isGrid ? '' : 'hidden' }}">
                     <a href="{{ $href }}" class="block">
                         <div class="relative thumb-wrapper thumb-portrait rounded-lg shadow-lg overflow-hidden">
-                            <img
-                                src="{{ $item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg') }}"
-                                alt="Cover Image"
-                                class="thumb-img w-full h-full object-cover"
-                            >
+                            <x-media-image :src="$item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg')" />
                         </div>
                     </a>
                     <div class="py-3">
@@ -98,16 +94,12 @@
 
                 <div class="card list-view flex w-[1284px] bg-white rounded-lg shadow-lg overflow-hidden {{ $isList ? '' : 'hidden' }}">
                     <a href="{{ $href }}" class="flex">
-                        <img src="{{ $item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg') }}"
-                             alt="Cover Image"
-                             class="w-[256px] h-[360px] object-cover">
-                        <img
-                            src="{{ $item['type'] === 'DOUJIN'
-                                ? ($item['listPreviewImage'] ?? asset('images/no-image.jpg'))
-                                : ($item['bannerImage'] ?? asset('images/no-image.jpg')) }}"
-                            alt="{{ $item['type'] === 'DOUJIN' ? 'Preview Page' : 'Banner Image' }}"
-                            class="w-[256px] h-[360px] object-cover"
-                        >
+                        <x-media-image :src="$item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg')" variant="list" />
+                        <x-media-image
+                            :src="$item[$item['type'] === 'DOUJIN' ? 'listPreviewImage' : 'bannerImage'] ?? asset('images/no-image.jpg')"
+                            :alt="$item['type'] === 'DOUJIN' ? 'Preview Page' : 'Banner Image'"
+                            variant="list"
+                        />
                     </a>
 
                     <div class="w-1/2 p-6 flex flex-col items-start text-left ml-[0.6rem] mt-[0.5rem]">

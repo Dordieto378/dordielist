@@ -1,3 +1,5 @@
+import { initDoujinPickerMenu } from './doujin-picker-menu.js';
+
 export function initDoujinTags(root = document) {
     const normalize = value => String(value).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
     root.querySelectorAll('[data-doujin-tags-mode]').forEach(group => {
@@ -13,23 +15,22 @@ export function initDoujinTags(root = document) {
         const search = group.querySelector('[data-doujin-tag-search]');
         const results = group.querySelector('[data-doujin-tag-results]');
         const add = group.querySelector('[data-add-doujin-tag]');
+        const addLabel = add.querySelector('span');
         const empty = group.querySelector('[data-doujin-tag-empty]');
         const selected = new Map([...chips.querySelectorAll('input')].map(input => [input.value, input.parentElement.querySelector('span').textContent.trim()]));
         const available = () => options.filter(tag => String(tag.publisher_id) === publisher.value);
         const valueFor = tag => editing ? tag.name : String(tag.id);
         const emitChange = () => group.dispatchEvent(new CustomEvent('doujin-tags-change', { bubbles: true }));
-        const close = () => { menu.classList.add('hidden'); toggle.setAttribute('aria-expanded', 'false'); };
-        const highlight = ['bg-red-50', 'ring-1', 'ring-inset', 'ring-red-600'];
         let activeRow = null;
 
         const setActiveRow = row => {
-            activeRow?.classList.remove(...highlight);
+            activeRow?.removeAttribute('data-active');
             activeRow = row;
             if (!row) {
                 search.removeAttribute('aria-activedescendant');
                 return;
             }
-            row.classList.add(...highlight);
+            row.setAttribute('data-active', '');
             search.setAttribute('aria-activedescendant', row.querySelector('input').id);
             row.scrollIntoView({ block: 'nearest' });
         };
@@ -38,13 +39,13 @@ export function initDoujinTags(root = document) {
             chips.replaceChildren();
             for (const [value, name] of selected) {
                 const chip = document.createElement('span');
-                chip.className = 'inline-flex max-w-full items-center gap-1 rounded bg-gray-100 px-2 py-1 text-sm text-gray-800';
+                chip.className = 'doujin-picker-chip';
                 const title = document.createElement('span');
                 title.className = 'min-w-0 break-words';
                 title.textContent = name;
                 const remove = document.createElement('button');
                 remove.type = 'button';
-                remove.className = 'shrink-0 px-1 text-red-600';
+                remove.className = 'doujin-picker-remove';
                 remove.dataset.removeDoujinTag = value;
                 remove.setAttribute('aria-label', `Remove ${name}`);
                 remove.textContent = '\u00d7';
@@ -56,8 +57,9 @@ export function initDoujinTags(root = document) {
                 chips.append(chip);
             }
             chips.classList.toggle('hidden', selected.size === 0);
+            summary.classList.toggle('hidden', selected.size > 0);
             toggle.disabled = !publisher.value;
-            summary.textContent = !publisher.value ? 'Choose a publisher first' : selected.size ? `${selected.size} selected` : 'Select Tags';
+            summary.textContent = publisher.value ? 'Select Tags' : 'Choose a publisher first';
             results.querySelectorAll('input').forEach(input => { input.checked = selected.has(input.value); });
         };
 
@@ -70,16 +72,15 @@ export function initDoujinTags(root = document) {
             const fragment = document.createDocumentFragment();
             for (const tag of matches) {
                 const label = document.createElement('label');
-                label.className = 'flex cursor-pointer items-start gap-2 rounded px-2 py-2 text-sm text-gray-800 hover:bg-gray-100';
+                label.className = 'doujin-picker-option';
                 const input = document.createElement('input');
                 input.type = 'checkbox';
                 input.id = `${results.id}-${tag.id}`;
                 input.value = valueFor(tag);
                 input.dataset.tagName = tag.name;
                 input.checked = selected.has(input.value);
-                input.className = 'mt-1 h-4 w-4 shrink-0 accent-red-600';
+                input.className = 'sr-only';
                 const title = document.createElement('span');
-                title.className = 'min-w-0 break-words';
                 title.textContent = tag.name;
                 label.append(input, title);
                 fragment.append(label);
@@ -89,7 +90,7 @@ export function initDoujinTags(root = document) {
             const exists = tags.some(tag => normalize(tag.name) === normalize(query))
                 || [...selected.values()].some(name => normalize(name) === normalize(query));
             add.classList.toggle('hidden', !editing || !query || exists || !publisher.value);
-            add.textContent = `Add "${query}"`;
+            addLabel.textContent = `Add "${query}"`;
             empty.classList.toggle('hidden', matches.length > 0);
             empty.textContent = query ? 'No matching tags.' : editing ? 'Type a tag name to add one.' : 'No tags for this publisher yet.';
         };
@@ -107,19 +108,11 @@ export function initDoujinTags(root = document) {
             search.focus();
         };
 
-        toggle.addEventListener('click', () => {
-            if (toggle.disabled) return;
-            if (!menu.classList.contains('hidden')) { close(); return; }
-            renderResults();
-            menu.classList.remove('hidden');
-            toggle.setAttribute('aria-expanded', 'true');
-            search.focus();
-        });
+        const close = initDoujinPickerMenu(root, group, { toggle, menu, search, renderResults });
         search.addEventListener('input', renderResults);
         if (editing) search.addEventListener('blur', () => setActiveRow(null));
         search.addEventListener('keydown', event => {
             if (event.isComposing) return;
-            if (event.key === 'Enter') event.preventDefault();
             if (!editing) return;
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
@@ -156,15 +149,15 @@ export function initDoujinTags(root = document) {
             renderResults();
             emitChange();
         });
-        group.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && !menu.classList.contains('hidden')) {
-                event.preventDefault();
-                event.stopPropagation();
-                close();
-                toggle.focus();
-            }
+        group.addEventListener('doujin-picker-load', event => {
+            selected.clear();
+            for (const name of event.detail) selected.set(name, name);
+            search.value = '';
+            setActiveRow(null);
+            close();
+            results.replaceChildren();
+            renderSelected();
         });
-        root.addEventListener('click', event => { if (!group.contains(event.target)) close(); });
         if (!publisher.value) selected.clear();
         renderSelected();
     });

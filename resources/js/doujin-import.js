@@ -86,6 +86,17 @@ export async function importDoujinQueue(entries, { chunkUrl, completeUrl, token,
             body.append('total_chunks', String(session.totalChunks));
             body.append('original_name', entry.file.name);
             body.append('relative_path', entry.relativePath);
+            if (entry.metadata) {
+                const { title, existingAuthor, newAuthor, publisher, description, tags, prequels, sequels } = entry.metadata;
+                body.append('title_english', title);
+                if (newAuthor) body.append('new_author[]', newAuthor);
+                else body.append('existing_author', existingAuthor);
+                body.append('publisher_id', publisher);
+                body.append('description', description);
+                for (const tag of tags) body.append('tags[]', tag);
+                for (const id of prequels) body.append('prequels[]', id);
+                for (const id of sequels) body.append('sequels[]', id);
+            }
             const result = await readResponse(await request(completeUrl, { method: 'POST', headers, body }));
             entry.status = result.skipped ? 'skipped' : 'added';
             entry.message = result.skipped ? 'Already added' : 'Added';
@@ -117,7 +128,20 @@ export function initDoujinImport() {
     const progress = document.getElementById('doujinImportProgress');
     const progressBar = document.getElementById('doujinImportProgressBar');
     const status = document.getElementById('doujinImportStatus');
+    const preview = document.getElementById('doujinImportPreview');
+    const rows = document.getElementById('doujinImportFiles');
+    const editor = document.getElementById('doujinImportEditor');
+    const editorHeading = document.getElementById('doujinImportEditorHeading');
+    const titleInput = editor.querySelector('[name="title_english"]');
+    const authorSelect = editor.querySelector('[name="author"]');
+    const newAuthorInput = editor.querySelector('[name="new_author"]');
+    const publisherSelect = editor.querySelector('[name="publisher_id"]');
+    const descriptionInput = editor.querySelector('[name="description"]');
+    const tagPicker = editor.querySelector('[data-doujin-tags-mode]');
+    const prequelPicker = editor.querySelector('[data-doujin-relation-picker="prequels"]');
+    const sequelPicker = editor.querySelector('[data-doujin-relation-picker="sequels"]');
     let entries = [];
+    let activeEntry = null;
     let busy = false;
     let hasChanges = false;
     let previousFocus;
@@ -126,8 +150,70 @@ export function initDoujinImport() {
         errorBox.textContent = message;
         errorBox.classList.toggle('hidden', !message);
     };
+    const canEdit = entry => ['pending', 'failed'].includes(entry.status);
+    const syncAuthorSelection = () => {
+        const addingAuthor = Boolean(newAuthorInput.value.trim());
+        authorSelect.disabled = addingAuthor;
+        authorSelect.required = !addingAuthor;
+    };
+    const loadPicker = (picker, values) => picker.dispatchEvent(new CustomEvent('doujin-picker-load', { detail: values }));
+
+    const readDetails = () => {
+        const data = new FormData(form);
+        return {
+            title: titleInput.value.trim(),
+            existingAuthor: authorSelect.value,
+            newAuthor: newAuthorInput.value.trim(),
+            publisher: publisherSelect.value,
+            description: descriptionInput.value.trim(),
+            tags: data.getAll('tags[]'),
+            prequels: data.getAll('prequels[]'),
+            sequels: data.getAll('sequels[]'),
+        };
+    };
+
+    const writeDetails = (draft = {}) => {
+        titleInput.value = draft.title ?? '';
+        authorSelect.value = draft.existingAuthor ?? '';
+        newAuthorInput.value = draft.newAuthor ?? '';
+        publisherSelect.value = draft.publisher ?? '';
+        descriptionInput.value = draft.description ?? '';
+        syncAuthorSelection();
+        loadPicker(tagPicker, draft.tags ?? []);
+        loadPicker(prequelPicker, draft.prequels ?? []);
+        loadPicker(sequelPicker, draft.sequels ?? []);
+    };
+
+    const saveDetails = () => {
+        if (!activeEntry || !canEdit(activeEntry)) return;
+        activeEntry.metadata = readDetails();
+        activeEntry.titleButton.textContent = activeEntry.metadata.title || activeEntry.title;
+        activeEntry.authorCell.textContent = activeEntry.metadata.newAuthor || activeEntry.metadata.existingAuthor || activeEntry.author;
+    };
+
+    const selectEntry = (entry, firstDraft = null) => {
+        if (busy || !canEdit(entry) || activeEntry === entry) return;
+        saveDetails();
+        activeEntry?.titleButton.setAttribute('aria-pressed', 'false');
+        activeEntry = entry;
+        entry.titleButton.setAttribute('aria-pressed', 'true');
+        editorHeading.textContent = `Details for ${entry.file.name}`;
+
+        const folderAuthor = [...authorSelect.options].find(option => option.value.toLowerCase() === entry.author.toLowerCase());
+        const hasDraftAuthor = firstDraft?.existingAuthor || firstDraft?.newAuthor;
+        writeDetails(entry.metadata ?? {
+            ...firstDraft,
+            title: firstDraft?.title || entry.title,
+            existingAuthor: hasDraftAuthor ? firstDraft.existingAuthor : (folderAuthor?.value ?? ''),
+            newAuthor: hasDraftAuthor ? firstDraft.newAuthor : (folderAuthor ? '' : entry.author),
+        });
+        editor.disabled = false;
+        editor.classList.remove('hidden');
+        saveDetails();
+    };
+
     const updateControls = () => {
-        const remaining = entries.filter(entry => !['added', 'skipped'].includes(entry.status));
+        const remaining = entries.filter(canEdit);
         const retry = remaining.some(entry => entry.status === 'failed');
         submit.disabled = busy || !remaining.length;
         submit.textContent = busy ? 'Importing...' : remaining.length
@@ -136,6 +222,10 @@ export function initDoujinImport() {
         close.disabled = busy;
         cancel.disabled = busy;
         cancel.textContent = hasChanges ? 'Done' : 'Cancel';
+        const finished = activeEntry !== null && !canEdit(activeEntry);
+        editor.disabled = busy || finished;
+        editor.classList.toggle('hidden', !busy && finished);
+        for (const entry of entries) entry.titleButton.disabled = busy || !canEdit(entry);
     };
     const setOpen = open => {
         if (busy) return;
@@ -158,20 +248,22 @@ export function initDoujinImport() {
         entry.statusCell.classList.toggle('text-emerald-700', ['added', 'skipped'].includes(entry.status));
         if (['added', 'skipped'].includes(entry.status)) hasChanges = true;
         const done = entries.filter(item => ['added', 'skipped', 'failed'].includes(item.status)).length;
-        status.textContent = `${done} of ${entries.length} processed. ${entry.title}: ${entry.message}`;
+        status.textContent = `${done} of ${entries.length} processed. ${entry.metadata?.title || entry.title}: ${entry.message}`;
         progressBar.value = Math.round(entries.reduce((sum, item) => sum + item.progress, 0) / entries.length * 100);
     };
 
     document.getElementById('openAddDoujinModal')?.addEventListener('click', () => setOpen(true));
     close.addEventListener('click', () => setOpen(false));
     cancel.addEventListener('click', () => setOpen(false));
+    newAuthorInput.addEventListener('input', syncAuthorSelection);
     modal.addEventListener('click', event => {
         if (event.target === modal) setOpen(false);
     });
     modal.addEventListener('keydown', event => {
         if (event.key === 'Escape') setOpen(false);
         if (event.key === 'Tab') {
-            const controls = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled]):not([type="hidden"])')];
+            const controls = [...modal.querySelectorAll('button, input:not([type="hidden"]), select, textarea')]
+                .filter(control => !control.matches(':disabled') && control.getClientRects().length);
             const first = controls[0];
             const last = controls[controls.length - 1];
             if ((event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
@@ -181,11 +273,12 @@ export function initDoujinImport() {
         }
     });
     folderInput.addEventListener('change', () => {
+        const firstDraft = activeEntry ? null : readDetails();
         entries = [];
+        activeEntry = null;
+        editorHeading.textContent = 'Doujin details';
         showError('');
         progress.classList.add('hidden');
-        const preview = document.getElementById('doujinImportPreview');
-        const rows = document.getElementById('doujinImportFiles');
         rows.replaceChildren();
         preview.classList.add('hidden');
         try {
@@ -195,17 +288,28 @@ export function initDoujinImport() {
             document.getElementById('doujinFolderSummary').textContent = `${entries.length} ZIPs, ${authors.size} authors${selection.ignored ? `, ${selection.ignored} other files ignored` : ''}`;
             for (const entry of entries) {
                 const row = document.createElement('tr');
-                for (const value of [entry.title, entry.author, entry.message]) {
+                const titleButton = document.createElement('button');
+                titleButton.type = 'button';
+                titleButton.className = 'text-left font-medium hover:text-red-600 aria-pressed:text-red-600 disabled:cursor-default';
+                titleButton.textContent = entry.title;
+                titleButton.setAttribute('aria-controls', editor.id);
+                titleButton.setAttribute('aria-pressed', 'false');
+                titleButton.addEventListener('click', () => selectEntry(entry));
+                for (const value of [titleButton, entry.author, entry.message]) {
                     const cell = document.createElement('td');
                     cell.className = 'px-3 py-2 align-top break-words';
-                    cell.textContent = value;
+                    cell.append(value);
                     row.appendChild(cell);
                 }
+                entry.titleButton = titleButton;
+                entry.authorCell = row.children[1];
                 entry.statusCell = row.lastElementChild;
                 rows.appendChild(row);
             }
             preview.classList.remove('hidden');
+            selectEntry(entries[0], firstDraft);
         } catch (error) {
+            if (!firstDraft) writeDetails();
             showError(error.message);
         }
         updateControls();
@@ -213,6 +317,16 @@ export function initDoujinImport() {
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (busy || !entries.length) return;
+        saveDetails();
+        const invalid = entries.find(entry => canEdit(entry) && entry.metadata && (
+            !entry.metadata.title || !(entry.metadata.newAuthor || entry.metadata.existingAuthor)
+        ));
+        if (invalid) {
+            selectEntry(invalid);
+            showError(`Enter a title and an author for ${invalid.file.name}.`);
+            (!invalid.metadata.title ? titleInput : authorSelect).focus();
+            return;
+        }
         busy = true;
         showError('');
         entries.filter(entry => entry.status === 'failed').forEach(entry => { entry.progress = 0; });

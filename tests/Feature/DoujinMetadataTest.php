@@ -74,10 +74,33 @@ class DoujinMetadataTest extends TestCase
         $response = $this->get(route('doujins.show', $media))->assertOk()
             ->assertSee($description)->assertDontSee('<strong>text</strong>', false)
             ->assertSee('name="publisher_id"', false)->assertSee('name="description"', false);
-        $this->assertSame(['FAKKU', 'Irodori Comics', 'J18'], $response->viewData('doujinPublishers')->pluck('name')->all());
+        $this->assertSame(DoujinPublisher::orderBy('name')->pluck('name')->all(), $response->viewData('doujinPublishers')->pluck('name')->all());
         foreach ($media->doujinTags as $tag) {
             $response->assertSee(route('category', ['category' => 'doujins', 'publisher' => $fakku->id, 'doujin_tags' => [$tag->id]]));
         }
+    }
+
+    #[TestWith(['2D Market'])]
+    #[TestWith(['HMarket'])]
+    public function test_publisher_can_be_assigned_and_filtered_without_tags(string $publisherName): void
+    {
+        $author = $this->signIn();
+        $media = $this->doujin($author);
+        $this->doujin($author);
+        $publisher = DoujinPublisher::where('name', $publisherName)->firstOrFail();
+
+        $this->patch(route('doujin.entry.update', $media), [
+            'title_english' => $media->title_english, 'author' => $author->name, 'publisher_id' => $publisher->id,
+        ])->assertRedirect()->assertSessionMissing('doujin_update_error');
+        $this->assertSame($publisher->id, $media->fresh()->doujin_publisher_id);
+
+        $filter = ['category' => 'doujins', 'publisher' => $publisher->id];
+        $this->get(route('doujins.show', $media))->assertOk()
+            ->assertSee(route('category', $filter))->assertSee("selected>{$publisherName}</option>", false);
+        $this->get(route('category', $filter + ['author' => [$author->name]]))->assertOk()
+            ->assertSee("selected>{$publisherName}</option>", false)
+            ->assertSee('data-tag-publisher="'.$publisher->id.'"', false)
+            ->assertViewHas('paginatedMedia', fn ($items) => $items->getCollection()->pluck('id')->all() === [$media->id]);
     }
 
     public function test_publisher_changes_clear_old_tags_and_metadata_can_be_removed(): void
@@ -137,6 +160,40 @@ class DoujinMetadataTest extends TestCase
         }
     }
 
+    public function test_doujins_can_be_filtered_by_assigned_tags_with_or_without_a_publisher(): void
+    {
+        $author = $this->signIn();
+        $publisher = DoujinPublisher::where('name', 'FAKKU')->firstOrFail();
+        $tagged = $this->doujin($author, $publisher);
+        $untagged = $this->doujin($author, $publisher);
+        $unassigned = $this->doujin($author);
+        $tags = $publisher->tags()->limit(2)->get();
+        $tagged->doujinTags()->attach($tags);
+        $base = ['category' => 'doujins', 'author' => $author->name];
+
+        foreach (['with' => [$tagged->id], 'without' => [$untagged->id, $unassigned->id]] as $filter => $expected) {
+            $response = $this->get(route('category', $base + ['doujin_tag_filter' => $filter]))
+                ->assertOk()->assertSeeInOrder(['Doujin with tags', 'Doujin without tags', 'Add Doujins'])
+                ->assertViewHas('paginatedMedia', fn ($items) => $items->getCollection()->pluck('id')->all() === $expected);
+            $document = new \DOMDocument;
+            @$document->loadHTML($response->getContent());
+            $xpath = new \DOMXPath($document);
+            $checked = $xpath->query('//input[@name="doujin_tag_filter" and @checked]');
+            $this->assertSame(1, $checked->length);
+            $this->assertSame($filter, $checked->item(0)->getAttribute('value'));
+            parse_str(parse_url($response->viewData('paginatedMedia')->url(2), PHP_URL_QUERY), $query);
+            $this->assertSame($filter, $query['doujin_tag_filter']);
+        }
+
+        $this->get(route('category', $base + [
+            'publisher' => $publisher->id, 'doujin_tag_filter' => 'without', 'doujin_tags' => $tags->modelKeys(),
+        ]))->assertOk()->assertViewHas('selectedDoujinTags', fn ($tags) => $tags->isEmpty())
+            ->assertViewHas('paginatedMedia', fn ($items) => $items->getCollection()->pluck('id')->all() === [$untagged->id]);
+        $this->get(route('category', $base))->assertOk()
+            ->assertViewHas('selectedDoujinTagFilter', '')
+            ->assertViewHas('paginatedMedia', fn ($items) => $items->total() === 3);
+    }
+
     public function test_category_tags_are_scoped_to_the_selected_publisher(): void
     {
         $author = $this->signIn();
@@ -165,7 +222,10 @@ class DoujinMetadataTest extends TestCase
             ->assertViewHas('paginatedMedia', fn ($items) => $items->total() === 5);
         $document = new \DOMDocument;
         @$document->loadHTML($response->getContent());
-        $this->assertSame(1, (new \DOMXPath($document))->query('//*[@data-doujin-tag-toggle and @disabled]')->length);
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(1, $xpath->query('//button[@id="dropdownButtonTags" and @disabled]')->length);
+        $this->assertSame(0, $xpath->query('//*[@id="dropdownMenuTags"]/ul[not(@hidden)]')->length);
+        $this->assertSame(0, $xpath->query('//*[@id="dropdownMenuTags"]//*[@data-doujin-tag-search]')->length);
 
         foreach ([
             [[], 3], [[$color->id], 2], [[$color->id, $adventure->id], 1], [[$otherColor->id], 3],
@@ -176,6 +236,15 @@ class DoujinMetadataTest extends TestCase
         $response = $this->get(route('category', $base + [
             'publisher' => $irodori->id, 'doujin_tags' => [$otherColor->id],
         ]))->assertOk()->assertViewHas('paginatedMedia', fn ($items) => $items->getCollection()->pluck('id')->all() === [$other->id]);
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(1, $xpath->query('//button[@id="dropdownButtonTags" and not(@disabled)]')->length);
+        $visible = '//*[@id="dropdownMenuTags"]/ul[not(@hidden)]';
+        $this->assertSame(1, $xpath->query($visible)->length);
+        $this->assertSame((string) $irodori->id, $xpath->evaluate("string({$visible}/@data-tag-publisher)"));
+        $this->assertSame('Color', $xpath->evaluate("normalize-space({$visible}/li[@data-dropdown-type='Tags' and @data-dropdown-name='{$otherColor->id}'])"));
+        $this->assertSame((string) $otherColor->id, $xpath->evaluate('string(//*[@id="selectedTags"]//*[@data-remove-dropdown-type="Tags"]/@data-remove-dropdown-name)'));
         parse_str(parse_url($response->viewData('paginatedMedia')->url(2), PHP_URL_QUERY), $query);
         $this->assertSame((string) $irodori->id, $query['publisher']);
         $this->assertSame([(string) $otherColor->id], $query['doujin_tags']);

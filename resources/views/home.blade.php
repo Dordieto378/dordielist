@@ -38,6 +38,7 @@
             return ucfirst(strtolower($type));
         }
         $isOnFirstPage = ($paginatedMedia->currentPage() === 1);
+        $coverTypes = ['ANIME', 'MANGA', 'MANHWA', 'LIGHT_NOVEL', 'HENTAI', 'DOUJIN', 'MOVIE', 'VN'];
         $mediaHref = fn (array $item) => match ($item['type'] ?? '') {
             'DOUJIN' => "/doujin/{$item['id']}",
             'VN' => "/vn/{$item['id']}",
@@ -90,41 +91,11 @@
                                     $href = $mediaHref($item);
                                 @endphp
 
-                                @if(
-                                    $item['type'] === 'ANIME' ||
-                                    $item['type'] === 'MANGA' ||
-                                    $item['type'] === 'MANHWA'||
-                                    $item['type'] === 'LIGHT_NOVEL'||
-                                    $item['type'] === 'HENTAI'||
-                                    $item['type'] === 'DOUJIN' ||
-                                    $item['type'] === 'MOVIE'
-                                )
+                                @if(in_array($item['type'], $coverTypes, true))
                                     <div class="responsive-carousel-card w-[270px] flex-shrink-0 mt-7">
                                         <a href="{{ $href }}" class="block">
                                             <div class="relative responsive-carousel-cover w-[256px] h-[360px] mx-auto rounded shadow-lg overflow-hidden">
-                                                <img
-                                                    src="{{ $item['coverImage']['extraLarge'] ?? asset('images/6.jpg') }}"
-                                                    alt="Image"
-                                                    class="w-full h-full object-cover"
-                                                >
-                                            </div>
-                                        </a>
-
-                                        <p class="mt-2 ml-2 text-left">
-                                            <a href="{{ $href }}" class="responsive-media-title" title="{{ $fullTitle }}">
-                                                {{ $fullTitle }}
-                                            </a>
-                                        </p>
-                                    </div>
-                                @elseif($item['type'] === 'VN')
-                                    <div class="responsive-carousel-card w-[270px] flex-shrink-0 mt-7">
-                                        <a href="{{ $href }}" class="block">
-                                            <div class="relative responsive-carousel-cover w-[256px] h-[360px] mx-auto rounded shadow-lg overflow-hidden">
-                                                <img
-                                                    src="{{ $item['coverImage']['extraLarge'] ?? asset('images/6.jpg') }}"
-                                                    alt="Image"
-                                                    class="w-full h-full object-cover"
-                                                >
+                                                <x-media-image :src="$item['coverImage']['extraLarge'] ?? asset('images/6.jpg')" alt="Image" variant="carousel" />
                                             </div>
                                         </a>
 
@@ -165,41 +136,11 @@
                         $href = $mediaHref($item);
                     @endphp
 
-                    @if(
-                        $item['type'] === 'ANIME' ||
-                        $item['type'] === 'MANGA' ||
-                        $item['type'] === 'MANHWA'||
-                        $item['type'] === 'LIGHT_NOVEL'||
-                        $item['type'] === 'HENTAI'||
-                        $item['type'] === 'DOUJIN' ||
-                        $item['type'] === 'MOVIE'
-                    )
+                    @if(in_array($item['type'], $coverTypes, true))
                         <div class="flex-shrink-0 overflow-hidden">
                             <a href="{{ $href }}" class="block">
                                 <div class="relative responsive-cover w-[302px] h-[424px] rounded-lg shadow-lg overflow-hidden">
-                                    <img
-                                        src="{{ $item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg') }}"
-                                        alt="Cover Image"
-                                        class="w-full h-full object-cover"
-                                    >
-                                </div>
-                            </a>
-
-                            <div class="py-3 mr-10">
-                                <a href="{{ $href }}" class="responsive-media-title text-red-600" title="{{ $fullTitle }}">
-                                    {{ $fullTitle }}
-                                </a>
-                            </div>
-                        </div>
-                    @elseif($item['type'] === 'VN')
-                        <div class="flex-shrink-0 overflow-hidden">
-                            <a href="{{ $href }}" class="block">
-                                <div class="relative responsive-cover w-[302px] h-[424px] rounded-lg shadow-lg overflow-hidden">
-                                    <img
-                                        src="{{ $item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg') }}"
-                                        alt="Cover Image"
-                                        class="w-full h-full object-cover"
-                                    >
+                                    <x-media-image :src="$item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg')" variant="wishlist" />
                                 </div>
                             </a>
 
@@ -273,49 +214,14 @@
                 @endphp
 
                     <!-- Grid version -->
-                @if(
-                    $item['type'] === 'ANIME' ||
-                    $item['type'] === 'MANGA' ||
-                    $item['type'] === 'MANHWA'||
-                    $item['type'] === 'LIGHT_NOVEL'||
-                    $item['type'] === 'HENTAI'||
-                    $item['type'] === 'DOUJIN' ||
-                    $item['type'] === 'MOVIE'
-                )
+                @if(in_array($item['type'], $coverTypes, true))
                     <div class="card grid-view
                            w-[305px] flex-shrink-0 overflow-hidden
                            {{ $isGrid ? '' : 'hidden' }}">
                         {{-- Image container --}}
                         <a href="{{ $href }}" class="block">
                             <div class="relative thumb-wrapper thumb-portrait rounded-lg shadow-lg overflow-hidden">
-                                <img
-                                    src="{{ $item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg') }}"
-                                    alt="Cover Image"
-                                    class="thumb-img w-full h-full object-cover"
-                                >
-                            </div>
-                        </a>
-                        <div class="py-3">
-                            <a href="{{ $href }}" class="responsive-media-title text-red-600 font-bold" title="{{ $fullTitle }}">
-                                {{ $fullTitle }}
-                            </a>
-                            <p class="text-gray-600 font-medium">
-                                {{ displayMediaType($item) }}
-                            </p>
-                        </div>
-                    </div>
-                @elseif($item['type'] === 'VN')
-                    <div class="card grid-view
-                       w-[305px] flex-shrink-0 overflow-hidden
-                       {{ $isGrid ? '' : 'hidden' }}">
-                        {{-- Image container --}}
-                        <a href="{{ $href }}" class="block">
-                            <div class="relative thumb-wrapper thumb-portrait rounded-lg shadow-lg overflow-hidden">
-                                <img
-                                    src="{{ $item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg') }}"
-                                    alt="Cover Image"
-                                    class="thumb-img w-full h-full object-cover"
-                                >
+                                <x-media-image :src="$item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg')" />
                             </div>
                         </a>
                         <div class="py-3">
@@ -334,37 +240,14 @@
                         flex w-[1284px] bg-white rounded-lg
                         shadow-lg overflow-hidden
                         {{ $isList ? '' : 'hidden' }}">
-                    @if(
-                        $item['type'] === 'ANIME' ||
-                        $item['type'] === 'MANGA' ||
-                        $item['type'] === 'MANHWA'||
-                        $item['type'] === 'LIGHT_NOVEL'||
-                        $item['type'] === 'HENTAI'||
-                        $item['type'] === 'DOUJIN' ||
-                        $item['type'] === 'MOVIE'
-                    )
+                    @if(in_array($item['type'], $coverTypes, true))
                         <a href="{{ $href }}" class="flex">
-                            <img src="{{ $item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg') }}"
-                                 alt="Cover Image"
-                                 class="w-[256px] h-[360px] object-cover">
-                            <img
-                                src="{{ $item['type'] === 'DOUJIN'
-                                    ? ($item['listPreviewImage'] ?? asset('images/no-image.jpg'))
-                                    : ($item['bannerImage'] ?? asset('images/no-image.jpg')) }}"
-                                alt="{{ $item['type'] === 'DOUJIN' ? 'Preview Page' : 'Banner Image' }}"
-                                class="w-[256px] h-[360px] object-cover"
-                            >
-                        </a>
-                    @elseif($item['type']  === 'VN')
-                        <a href="{{ $href }}" class="flex">
-                            <img src="{{ $item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg') }}"
-                                 alt="Cover Image"
-                                 class="w-[256px] h-[360px] object-cover">
-                            <img
-                                src="{{ $item['bannerImage'] ?? asset('images/no-image.jpg') }}"
-                                alt="Banner Image"
-                                class="w-[256px] h-[360px] object-cover"
-                            >
+                            <x-media-image :src="$item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg')" variant="list" />
+                            <x-media-image
+                                :src="$item[$item['type'] === 'DOUJIN' ? 'listPreviewImage' : 'bannerImage'] ?? asset('images/no-image.jpg')"
+                                :alt="$item['type'] === 'DOUJIN' ? 'Preview Page' : 'Banner Image'"
+                                variant="list"
+                            />
                         </a>
                     @endif
 

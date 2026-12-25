@@ -20,6 +20,7 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\MediaArchiveController;
 use App\Http\Controllers\ChapterController;
+use App\Http\Controllers\InfoPreviewController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\TmdbController;
@@ -102,6 +103,10 @@ Route::get('/doujin/{media}', [DoujinController::class, 'show'])->middleware('au
 // Authenticated
 // -----------------------------
 Route::middleware('auth')->group(function () {
+    Route::get('/info-preview/{width}', InfoPreviewController::class)
+        ->whereIn('width', \App\Support\InfoPreview::WIDTHS)
+        ->middleware('signed:relative')
+        ->name('info.preview');
 
     // Fortify 2FA management
     Route::prefix('user')->group(function () {
@@ -141,6 +146,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/doujin-authors/{author}/doujins/{media}/authors', [SettingsController::class, 'attachDoujinAuthor'])->name('doujin-authors.doujins.authors.attach');
         Route::delete('/doujin-authors/{author}/doujins/{media}/authors', [SettingsController::class, 'detachDoujinAuthor'])->name('doujin-authors.doujins.authors.detach');
         Route::delete('/doujin-authors/{author}', [SettingsController::class, 'destroyDoujinAuthor'])->name('doujin-authors.destroy');
+
+        Route::get('/doujin-publishers', [SettingsController::class, 'doujinPublishers'])->name('doujin-publishers');
+        Route::post('/doujin-publishers', [SettingsController::class, 'saveDoujinPublisher'])->name('doujin-publishers.store');
+        Route::put('/doujin-publishers/{publisher}', [SettingsController::class, 'saveDoujinPublisher'])->name('doujin-publishers.update');
+        Route::delete('/doujin-publishers/{publisher}', [SettingsController::class, 'destroyDoujinPublisher'])->name('doujin-publishers.destroy');
 
         // Users
         Route::get('/users', [SettingsController::class, 'users'])->name('users');

@@ -72,10 +72,7 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                                     <span class="text-gray-900 font-medium text-sm">Select Author</span>
                                 @endforelse
                             </div>
-                            <svg class="pointer-events-none h-3 w-3 text-gray-400"
-                                xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="4" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                            </svg>
+                            @include('partials.field-plus')
                         </button>
 
                         <!-- Menu -->
@@ -94,20 +91,27 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                             </div>
                         </div>
 
-                    <div class="mb-4">
+                    <div class="relative mb-4">
                         <label class="mb-2 block text-sm font-medium text-gray-900" for="doujinPublisherFilter">PUBLISHER</label>
                         <select id="doujinPublisherFilter" name="publisher" data-doujin-publisher-filter
-                            class="h-[2.5rem] w-full rounded-sm border bg-white px-3 py-2 text-gray-900 font-medium focus:outline-none focus:ring-2 focus:ring-red-600">
+                            class="appearance-none h-[2.5rem] w-full rounded-sm border bg-white px-3 py-2 text-gray-900 font-medium normal-case focus:outline-none focus:ring-2 focus:ring-red-600">
                             <option value="">All Publishers</option>
                             @foreach($doujinPublishers as $publisher)
                                 <option value="{{ $publisher->id }}" {{ $selectedPublisher?->id === $publisher->id ? 'selected' : '' }}>{{ $publisher->name }}</option>
                             @endforeach
                         </select>
+                        <svg class="pointer-events-none absolute right-3 top-1/2 transform -translate-y-1/2 h-3 w-3 text-gray-400 mt-3.5"
+                             aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="4" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                        </svg>
                     </div>
-                    <div class="mb-4">
-                        @include('media._doujin-tags', ['mode' => 'filter', 'publisherInputId' => 'doujinPublisherFilter', 'inputName' => 'doujin_tags', 'publisherSelected' => $selectedPublisher !== null, 'selectedTags' => $selectedDoujinTags->map(fn ($tag) => ['value' => $tag->id, 'name' => $tag->name]), 'tagOptions' => $doujinTagOptions])
-                    </div>
+                    @include('category._tag-filter')
                     @include('category._collection-filter')
+                    @include('category._checkbox-filter', [
+                        'filterName' => 'doujin_tag_filter',
+                        'filterOptions' => ['with' => 'Doujin with tags', 'without' => 'Doujin without tags'],
+                        'selectedFilter' => $selectedDoujinTagFilter,
+                    ])
                 </form>
 
                 <div class="mt-6">
@@ -191,48 +195,7 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                             <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
                         </svg>
                     </div>
-                    <div class="relative mb-4">
-                    <label class="block text-sm font-medium text-gray-900 mb-2">TAG</label>
-
-                    <button id="dropdownButtonTags" type="button"
-                        class="w-full min-h-[2.5rem] px-3 py-2 border rounded-sm bg-white text-left flex flex-wrap items-center gap-2">
-                        <div id="selectedTags" class="flex flex-wrap gap-2 flex-1">
-                        @if(empty($selectedTags))
-                            <span class="text-gray-900 font-medium text-sm">Select Tags</span>
-                        @else
-                            @foreach($selectedTags as $tag)
-                            <span class="px-3 py-2 rounded-[0.2rem] bg-gray-200 text-gray-900 text-sm flex items-center transition-all duration-200 ease-in-out">
-                                {{ $tag }}
-                                <span role="button" tabindex="0"
-                                    data-remove-dropdown-name="{{ $tag }}"
-                                    data-remove-dropdown-type="Tags"
-                                    class="ml-2 cursor-pointer text-gray-500 hover:text-gray-800 select-none">
-                                    ×
-                                </span>
-                            </span>
-                            @endforeach
-                        @endif
-                        </div>
-                        <svg class="pointer-events-none h-3 w-3 text-gray-400" xmlns="http://www.w3.org/2000/svg"
-                            fill="none" viewBox="0 0 24 24" stroke-width="4" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                        </svg>
-                    </button>
-
-                    <div id="dropdownMenuTags"
-                        class="absolute left-0 w-full bg-white border rounded-sm shadow-lg hidden z-10 max-h-[400px] overflow-y-auto">
-                        <ul>
-                        @foreach($allTags as $tagName)
-                            <li class="px-1.5 py-[1px] cursor-pointer text-gray-900 font-medium text-sm transition-all duration-200 ease-in-out bg-white"
-                                data-dropdown-name="{{ $tagName }}" data-dropdown-type="Tags">
-                            <span class="block w-full h-full px-3 py-2 rounded-[0.2rem] transition-all duration-200 ease-in-out hover:bg-red-600 hover:text-white hover:font-semibold">
-                                {{ $tagName }}
-                            </span>
-                            </li>
-                        @endforeach
-                        </ul>
-                    </div>
-                    </div>
+                    @include('category._tag-filter')
 
                     <div class="relative mb-4">
                     <label class="block text-sm font-medium text-gray-900 mb-2">LANGUAGE</label>
@@ -297,10 +260,7 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                             @endforeach
                         @endif
                         </div>
-                        <svg class="pointer-events-none h-3 w-3 text-gray-400" xmlns="http://www.w3.org/2000/svg"
-                            fill="none" viewBox="0 0 24 24" stroke-width="4" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                        </svg>
+                        @include('partials.field-plus')
                     </button>
                     <div id="dropdownMenuDevs"
                         class="absolute left-0 w-full bg-white border rounded-sm shadow-lg hidden z-10 max-h-[400px] overflow-y-auto">
@@ -479,32 +439,7 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                         </svg>
                     </div>
 
-                    <div class="relative mb-4">
-                        <label class="block text-sm font-medium text-gray-900 mb-2">{{ strtoupper($category) === 'MOVIES' ? 'KEYWORDS' : 'TAGS' }}</label>
-                        <button id="dropdownButtonTags" type="button"
-                            class="w-full min-h-[2.5rem] px-3 py-2 border rounded-sm bg-white text-left flex flex-wrap items-center gap-2">
-                            <div id="selectedTags" class="flex flex-wrap gap-2 flex-1">
-                                <span class="text-gray-900 font-medium text-sm">{{ strtoupper($category) === 'MOVIES' ? 'Select Keywords' : 'Select Tags' }}</span>
-                            </div>
-                            <svg class="pointer-events-none h-3 w-3 text-gray-400" xmlns="http://www.w3.org/2000/svg"
-                                    fill="none" viewBox="0 0 24 24" stroke-width="4" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                            </svg>
-                        </button>
-                        <div id="dropdownMenuTags" class="absolute left-0 w-full bg-white border rounded-sm shadow-lg hidden z-10 max-h-[400px] overflow-y-auto">
-                            <ul>
-                                @foreach($allTags as $tagName)
-                                    <li class="px-1.5 py-[1px] cursor-pointer text-gray-900 font-medium text-sm transition-all duration-200 ease-in-out bg-white"
-                                        data-dropdown-name="{{ $tagName }}" data-dropdown-type="Tags">
-                                        <span class="block w-full h-full px-3 py-2 rounded-[0.2rem] transition-all duration-200 ease-in-out
-                                            hover:bg-red-600 hover:text-white hover:font-semibold">
-                                            {{ $tagName }}
-                                        </span>
-                                    </li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    </div>
+                    @include('category._tag-filter')
                     <div>
                         <label class="block text-sm font-medium text-gray-900 mb-2">GENRES</label>
                         <ul class="space-y-2">
@@ -538,10 +473,7 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                                 <div id="selectedStudio" class="flex flex-wrap gap-2 flex-1">
                                     <span class="text-gray-900 font-medium text-sm">{{ strtoupper($category) === 'MOVIES' ? 'Select Production' : 'Select Studio' }}</span>
                                 </div>
-                                <svg class="pointer-events-none h-3 w-3 text-gray-400" xmlns="http://www.w3.org/2000/svg"
-                                    fill="none" viewBox="0 0 24 24" stroke-width="4" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                                </svg>
+                                @include('partials.field-plus')
                             </button>
                             <!-- Dropdown Menu -->
                             <div id="dropdownMenuStudio" class="absolute left-0 w-full bg-white border rounded-sm shadow-lg hidden z-10 max-h-[400px] overflow-y-auto">
@@ -568,10 +500,7 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                                 <div id="selectedAuthor" class="flex flex-wrap gap-2 flex-1">
                                     <span class="text-gray-900 font-medium text-sm">Select Author</span>
                                 </div>
-                                <svg class="pointer-events-none h-3 w-3 text-gray-400" xmlns="http://www.w3.org/2000/svg"
-                                    fill="none" viewBox="0 0 24 24" stroke-width="4" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                                </svg>
+                                @include('partials.field-plus')
                             </button>
                             <!-- Dropdown Menu -->
                             <div id="dropdownMenuAuthor" class="absolute left-0 w-full bg-white border rounded-sm shadow-lg hidden z-10 max-h-[400px] overflow-y-auto">
@@ -592,31 +521,11 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                     @include('category._collection-filter')
 
                     @if(in_array(strtoupper($category), ['ANIME', 'HENTAI', 'MOVIES']))
-                        <div class="mt-4">
-                            <ul class="space-y-2">
-                                @foreach([
-                                    'exclude' => 'Ignore DordieWatch item',
-                                    'only' => 'Only show DordieWatch item',
-                                ] as $dordieWatchValue => $dordieWatchLabel)
-                                    <li class="group">
-                                        <label class="flex items-center font-boldness py-2 text-sm font cursor-pointer">
-                                            <input type="checkbox" name="dordiewatch_filter" value="{{ $dordieWatchValue }}" class="sr-only peer"
-                                                {{ (($selectedDordieWatchFilter ?? '') === $dordieWatchValue) ? 'checked' : '' }}>
-                                            <span class="mr-1 inline-block h-4 w-4 rounded border border-gray-300 bg-gray-50 transition
-                                                peer-checked:bg-red-600 peer-checked:border-red-600 group-hover:bg-gray-100 flex items-center justify-center">
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 text-white hidden peer-checked:block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                                                </svg>
-                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="size-6">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                                </svg>
-                                            </span>
-                                            <span class="text-gray-900 ml-3">{{ $dordieWatchLabel }}</span>
-                                        </label>
-                                    </li>
-                                @endforeach
-                            </ul>
-                        </div>
+                        @include('category._checkbox-filter', [
+                            'filterName' => 'dordiewatch_filter',
+                            'filterOptions' => ['exclude' => 'Ignore DordieWatch item', 'only' => 'Only show DordieWatch item'],
+                            'selectedFilter' => $selectedDordieWatchFilter ?? '',
+                        ])
                     @elseif($supportsReadingFilter ?? false)
                         <div class="mt-4">
                             <ul class="space-y-2">
@@ -711,13 +620,14 @@ function debounce(func, wait) {
     };
 }
 
-// Global filters object (for Tags and Studio)
+const doujinPublisher = document.querySelector('[data-doujin-publisher-filter]');
+const withoutTagsFilter = document.querySelector('input[name="doujin_tag_filter"][value="without"]');
 const dropdowns = {
     Tags: {
         button: document.getElementById("dropdownButtonTags"),
         menu: document.getElementById("dropdownMenuTags"),
         selectedContainer: document.getElementById("selectedTags"),
-        selectedItems: [],
+        selectedItems: Array.from(document.querySelectorAll('#selectedTags [data-remove-dropdown-name]'), item => item.dataset.removeDropdownName),
         placeholder: categorySlug === "movies" ? "Select Keywords" : "Select Tags"
     },
     Studio: {
@@ -849,6 +759,7 @@ function toggleTag(name, type) {
     if (!dropdown) return;
     const index = dropdown.selectedItems.indexOf(name);
     if (index === -1) {
+        if (type === 'Tags' && withoutTagsFilter) withoutTagsFilter.checked = false;
         dropdown.selectedItems.push(name);
     } else {
         dropdown.selectedItems.splice(index, 1);
@@ -893,7 +804,7 @@ function redirectWithFilters () {
     // ← NEW: capture the name_order select for doujins
     const nameOrder   = document.querySelector('select[name="name_order"]')?.value ?? 'none';
 
-    const tags       = dropdowns.Tags.selectedItems.join(',');
+    const tags       = dropdowns.Tags.selectedItems;
     const languages  = Array.from(
                           document.querySelectorAll('input[name="language[]"]:checked')
                        ).map(c => c.value).join(',');
@@ -909,12 +820,14 @@ function redirectWithFilters () {
     const era        = document.querySelector('select[name="era"]')?.value ?? '';
     const collection = dropdowns.Collection?.selectedItems.join(',') ?? '';
     const collectionBlacklist = dropdowns.CollectionBlacklist?.selectedItems.join(',') ?? '';
-    const dordieWatchFilter = document.querySelector('input[name="dordiewatch_filter"]:checked')?.value ?? '';
     const readingFilter = document.querySelector('[data-reading-availability-filter]:checked')?.name ?? '';
-    const publisher = document.querySelector('[data-doujin-publisher-filter]')?.value ?? '';
-    const doujinTags = publisher ? [...document.querySelectorAll('[data-doujin-tags-mode="filter"] input[type="hidden"]')].map(input => input.value) : [];
     const qp = new URLSearchParams();
-    if (tags)        qp.append('tags',        tags);
+    if (doujinPublisher?.value) {
+        qp.append('publisher', doujinPublisher.value);
+        tags.forEach(id => qp.append('doujin_tags[]', id));
+    } else if (!doujinPublisher && tags.length) {
+        qp.append('tags', tags.join(','));
+    }
     if (languages)   qp.append('language',    languages);
     if (genres.length) genres.forEach(g => qp.append('genre[]', g));
     if (studios)     qp.append('studio',      studios);
@@ -925,10 +838,8 @@ function redirectWithFilters () {
     if (era)         qp.append('era',         era);
     if (collection)  qp.append('collection',  collection);
     if (collectionBlacklist) qp.append('collection_blacklist', collectionBlacklist);
-    if (dordieWatchFilter) qp.append('dordiewatch_filter', dordieWatchFilter);
+    document.querySelectorAll('[data-checkbox-filter] input:checked').forEach(input => qp.append(input.name, input.value));
     if (readingFilter) qp.append(readingFilter, '1');
-    if (publisher) qp.append('publisher', publisher);
-    doujinTags.forEach(tag => qp.append('doujin_tags[]', tag));
     if (yearOrder  !== 'none') qp.append('year_order',  yearOrder);
     if (titleOrder !== 'none') qp.append('title_order', titleOrder);
     if (scoreOrder !== 'none') qp.append('score_order', scoreOrder);
@@ -953,6 +864,7 @@ function redirectWithFilters () {
     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(r => r.text())
         .then(html => {
+            if (thisId !== currentRequestId) return;
             const tmp = document.createElement('div');
             tmp.innerHTML = html;
             document.getElementById('mediaContainer').innerHTML    =
@@ -990,7 +902,7 @@ window.addEventListener('DOMContentLoaded', () => {
 window.addEventListener('load', function(){
     const urlParams = new URLSearchParams(window.location.search);
     const tagsParam = urlParams.get('tags');
-    if (tagsParam) {
+    if (!doujinPublisher && tagsParam) {
         dropdowns.Tags.selectedItems = tagsParam.split(',').filter(tag => tag !== '');
         updateSelectedDropdown('Tags');
         updateDropdownMenu('Tags');
@@ -1032,24 +944,40 @@ document.querySelectorAll('input[name="genre[]"]').forEach(cb => {
     cb.addEventListener('change', debouncedRedirectWithFilters);
 });
 
-document.querySelectorAll('input[name="dordiewatch_filter"]').forEach(cb => {
-    cb.addEventListener('change', event => {
-        const selectedFilter = event.currentTarget;
-
-        if (selectedFilter.checked) {
-            document.querySelectorAll('input[name="dordiewatch_filter"]').forEach(otherFilter => {
-                if (otherFilter !== selectedFilter) {
-                    otherFilter.checked = false;
-                }
+document.querySelectorAll('[data-checkbox-filter]').forEach(group => {
+    group.addEventListener('change', ({ target }) => {
+        if (target.checked) {
+            group.querySelectorAll('input').forEach(other => {
+                if (other !== target) other.checked = false;
             });
+            if (target === withoutTagsFilter && dropdowns.Tags.selectedItems.length) {
+                dropdowns.Tags.selectedItems = [];
+                updateSelectedDropdown('Tags');
+                updateDropdownMenu('Tags');
+            }
         }
 
         debouncedRedirectWithFilters();
     });
 });
 
-document.querySelector('[data-doujin-publisher-filter]')?.addEventListener('change', debouncedRedirectWithFilters);
-document.querySelector('[data-doujin-tags-mode="filter"]')?.addEventListener('doujin-tags-change', debouncedRedirectWithFilters);
+if (doujinPublisher) {
+    updateDropdownMenu('Tags');
+    doujinPublisher.addEventListener('change', () => {
+        const tags = dropdowns.Tags;
+        tags.selectedItems = [];
+        tags.button.disabled = !doujinPublisher.value;
+        tags.placeholder = doujinPublisher.value ? 'Select Tags' : 'Choose a publisher first';
+        tags.menu.classList.add('hidden');
+        tags.menu.scrollTop = 0;
+        tags.menu.querySelectorAll('[data-tag-publisher]').forEach(group => {
+            group.hidden = group.dataset.tagPublisher !== doujinPublisher.value;
+        });
+        updateSelectedDropdown('Tags');
+        updateDropdownMenu('Tags');
+        debouncedRedirectWithFilters();
+    });
+}
 
 document.querySelectorAll('[data-reading-availability-filter]').forEach(cb => {
     cb.addEventListener('change', event => {

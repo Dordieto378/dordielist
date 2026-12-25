@@ -40,6 +40,13 @@
           Doujin Artists
         </a>
       </li>
+      <li>
+        <a href="{{ route('settings.doujin-publishers') }}"
+           class="block pl-4 pr-4 py-3 rounded-md
+                  {{ request()->routeIs('settings.doujin-publishers*') ? 'bg-red-600 text-white' : 'text-gray-700' }}">
+          Doujin Publishers
+        </a>
+      </li>
     @endunless
     <li>
       <a href="{{ route('settings.security') }}"

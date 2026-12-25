@@ -7,13 +7,99 @@ use App\Models\ChapterPage;
 use App\Models\Media;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\InfoPreview;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class DoujinPagesTest extends TestCase
 {
     use DatabaseTransactions;
+
+    public function test_preview_preserves_landscape_shape_and_uses_the_original_for_larger_sizes(): void
+    {
+        if (!function_exists('imagewebp')) {
+            $this->markTestSkipped('WebP support is required for generating previews.');
+        }
+
+        config(['filesystems.default' => 'public', 'cache.stores.file.driver' => 'array']);
+        $disk = Storage::fake('public');
+        $this->signIn();
+        $path = 'manga/volume 1.jpg';
+        $disk->makeDirectory('manga');
+        imagejpeg(imagecreatetruecolor(720, 360), $disk->path($path));
+        $preview = InfoPreview::forPath($path);
+        $candidates = explode(', ', $preview->srcset());
+        $small = explode(' ', $candidates[0])[0];
+        $large = explode(' ', $candidates[2])[0];
+        $bytes = $this->get($small)->assertOk()->getContent();
+        $this->assertSame([360, 180], array_slice(getimagesizefromstring($bytes), 0, 2));
+        $this->assertSame($bytes, $this->get($small)->assertOk()->getContent());
+        $this->get($large)->assertRedirect($disk->url('manga/volume%201.jpg'));
+        $this->assertNull(InfoPreview::forPath('https://example.test/cover.jpg'));
+        $this->assertNull(InfoPreview::forPath('manga/missing.jpg'));
+        $this->assertNull(InfoPreview::forPath('manga/animation.gif'));
+        $this->assertNull(InfoPreview::forPath('light_novel/cover.svg'));
+    }
+
+    public function test_info_images_use_smooth_responsive_previews_without_changing_the_reader_file(): void
+    {
+        if (!function_exists('imagewebp')) {
+            $this->markTestSkipped('WebP support is required for generating previews.');
+        }
+
+        config(['filesystems.default' => 'public', 'cache.stores.file.driver' => 'array']);
+        $disk = Storage::fake('public');
+        $this->signIn();
+        [$media, $chapter] = $this->doujin(1);
+        $page = $chapter->pages()->firstOrFail();
+        $path = "doujin/{$media->id}/Chapter 2.5/cover & page 1.png";
+        $page->update(['file_path' => $path]);
+        $media->update(['cover_url' => $path]);
+        $disk->makeDirectory(dirname($path));
+
+        // Alternating single-pixel lines should become even gray when reduced 4:1.
+        $source = imagecreatetruecolor(1440, 1920);
+        $white = imagecolorallocate($source, 255, 255, 255);
+        for ($x = 0; $x < 1440; $x += 2) {
+            imageline($source, $x, 0, $x, 1919, $white);
+        }
+        imagepng($source, $disk->path($path));
+        $original = $disk->get($path);
+
+        $response = $this->get(route('doujins.show', $media))->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $cover = $xpath->query('//img[@alt="Cover Image"]')->item(0);
+        $thumbnail = $xpath->query('//*[@id="pagesGrid"]//img')->item(0);
+        $this->assertSame($cover->getAttribute('srcset'), $thumbnail->getAttribute('srcset'));
+        $this->assertSame($disk->url($path), $thumbnail->getAttribute('src'));
+        $candidates = explode(', ', $thumbnail->getAttribute('srcset'));
+        $this->assertCount(3, $candidates);
+        foreach ([360, 720, 1080] as $i => $width) {
+            [$url, $descriptor] = explode(' ', $candidates[$i]);
+            $this->assertSame($width.'w', $descriptor);
+            $preview = $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/webp');
+            $image = imagecreatefromstring($preview->getContent());
+            $this->assertSame($width, imagesx($image));
+            $this->assertSame((int) ($width * 4 / 3), imagesy($image));
+            if ($width === 360) {
+                foreach ([1, 101, 202, 357] as $x) {
+                    $this->assertEqualsWithDelta(128, imagecolorat($image, $x, 100) & 255, 1);
+                }
+                $this->get($url.'&extra=1')->assertForbidden();
+            }
+        }
+        $this->assertSame($original, $disk->get($path));
+        $this->assertSame($path, $page->fresh()->file_path);
+
+        $disk->put($path, $original."\n");
+        clearstatcache();
+        $this->assertNotSame($thumbnail->getAttribute('srcset'), InfoPreview::forPath($path)->srcset());
+        $this->get($url)->assertNotFound();
+    }
 
     public function test_info_page_shows_48_pages_at_a_time_and_links_to_the_selected_reader_page(): void
     {

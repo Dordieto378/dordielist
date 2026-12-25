@@ -90,6 +90,37 @@ test('retrying a large ZIP resumes at the failed chunk', async () => {
     assert.equal(uploadIds.size, 1);
 });
 
+test('only the edited ZIP sends its own metadata when the batch completes', async () => {
+    const { entries } = buildDoujinQueue([file('Collection/Artist/A.zip'), file('Collection/Artist/B.zip')]);
+    entries[0].metadata = {
+        title: 'Edited title', existingAuthor: '', newAuthor: 'New artist', publisher: '2',
+        description: 'Synopsis', tags: ['First tag', 'Second tag'], prequels: ['10'], sequels: ['11', '12'],
+    };
+    const completed = [];
+    await importDoujinQueue(entries, {
+        chunkUrl: '/chunks', completeUrl: '/complete',
+        request: async (url, { body }) => {
+            if (url === '/complete') completed.push(body);
+            return ok();
+        },
+    });
+
+    const [edited, defaults] = completed;
+    assert.equal(edited.get('relative_path'), 'Collection/Artist/A.zip');
+    assert.equal(edited.get('original_name'), 'A.zip');
+    assert.equal(edited.get('title_english'), 'Edited title');
+    assert.deepEqual(edited.getAll('new_author[]'), ['New artist']);
+    assert.equal(edited.get('publisher_id'), '2');
+    assert.equal(edited.get('description'), 'Synopsis');
+    assert.deepEqual(edited.getAll('tags[]'), ['First tag', 'Second tag']);
+    assert.deepEqual(edited.getAll('prequels[]'), ['10']);
+    assert.deepEqual(edited.getAll('sequels[]'), ['11', '12']);
+    assert.equal(defaults.get('relative_path'), 'Collection/Artist/B.zip');
+    assert.equal(defaults.has('title_english'), false);
+    assert.equal(defaults.has('publisher_id'), false);
+    assert.equal(defaults.has('tags[]'), false);
+});
+
 test('an expired login stops a batch before uploading further ZIPs', async () => {
     const { entries } = buildDoujinQueue([file('Collection/Artist/A.zip'), file('Collection/Artist/B.zip')]);
     let requests = 0;

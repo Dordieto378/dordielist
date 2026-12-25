@@ -4,26 +4,31 @@
 @endphp
 <fieldset class="min-w-0 font-normal" data-doujin-relation-picker="{{ $name }}">
     <legend class="mb-2 text-red-600">{{ $label }}</legend>
-    <div data-relation-selected class="mb-2 flex flex-wrap gap-2 {{ $selectedOptions->isEmpty() ? 'hidden' : '' }}">
-        @foreach($selectedOptions as $option)
-            <span class="inline-flex max-w-full items-center gap-1 rounded bg-gray-100 px-2 py-1 text-sm text-gray-800">
-                <span class="min-w-0 break-words">{{ $option['title'] }}</span>
-                <button type="button" data-remove-relation="{{ $option['id'] }}" class="shrink-0 px-1 text-red-600" aria-label="Remove {{ $option['title'] }}">&times;</button>
-                <input type="hidden" name="{{ $name }}[]" value="{{ $option['id'] }}">
-            </span>
-        @endforeach
-    </div>
-    <details class="rounded-md border border-gray-200 bg-gray-100" data-relation-menu>
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-gray-800">
-            <span data-relation-summary data-placeholder="Select {{ strtolower($label) }}">Select {{ strtolower($label) }}</span>
-            <span aria-hidden="true">+</span>
-        </summary>
-        <div class="border-t border-gray-200 p-2">
-            <label class="sr-only" for="doujin-{{ $name }}-search">Search {{ strtolower($label) }}</label>
-            <input id="doujin-{{ $name }}-search" type="search" data-relation-search autocomplete="off" placeholder="Search doujins..."
-                class="mb-2 w-full min-w-0 rounded border border-gray-200 bg-white px-2 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-600">
-            <div data-relation-results class="max-h-48 overflow-y-auto" role="group" aria-label="{{ $label }} choices"></div>
-            <p data-relation-empty class="hidden px-2 py-2 text-sm text-gray-500" role="status">No matching doujins.</p>
+    <div class="relative">
+        <div class="doujin-picker-field">
+            <span data-relation-summary class="font-medium @if($selectedOptions->isNotEmpty()) hidden @endif">Select {{ strtolower($label) }}</span>
+            <div data-relation-selected class="flex min-w-0 flex-1 flex-wrap gap-2 @if($selectedOptions->isEmpty()) hidden @endif">
+                @foreach($selectedOptions as $option)
+                    <span class="doujin-picker-chip">
+                        <span class="min-w-0 break-words">{{ $option['title'] }}</span>
+                        <button type="button" data-remove-relation="{{ $option['id'] }}" class="doujin-picker-remove" aria-label="Remove {{ $option['title'] }}">&times;</button>
+                        <input type="hidden" name="{{ $name }}[]" value="{{ $option['id'] }}">
+                    </span>
+                @endforeach
+            </div>
+            <button type="button" class="doujin-picker-toggle" data-relation-toggle
+                aria-label="Select {{ strtolower($label) }}" aria-expanded="false" aria-controls="doujin-{{ $name }}-menu">
+                @include('partials.field-plus')
+            </button>
         </div>
-    </details>
+        <div id="doujin-{{ $name }}-menu" data-relation-menu class="doujin-picker-menu hidden">
+            <div class="p-2">
+                <label class="sr-only" for="doujin-{{ $name }}-search">Search {{ strtolower($label) }}</label>
+                <input id="doujin-{{ $name }}-search" type="search" data-relation-search autocomplete="off" placeholder="Search doujins..."
+                    class="w-full min-w-0 rounded border border-gray-200 bg-white px-2 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-600">
+            </div>
+            <div data-relation-results class="max-h-[min(400px,40dvh)] overflow-y-auto" role="group" aria-label="{{ $label }} choices"></div>
+            <p data-relation-empty class="hidden px-3 py-2 text-sm text-gray-500" role="status">No matching doujins.</p>
+        </div>
+    </div>
 </fieldset>

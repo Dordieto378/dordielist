@@ -280,22 +280,21 @@
 
     <div id="popupOverlay" class="app-modal bg-black bg-opacity-50 backdrop-blur-[1.8px] font-boldness hidden z-50">
         <!-- Search Container -->
-        <div class="relative w-[70%] md:w-[580px]">
-            <!-- Search Input -->
-            <input type="text" id="searchInput"
-                placeholder="Search..."
-                class="w-full py-4 pl-12 pr-4 text-gray-700 border border-gray-300 rounded-lg outline-none bg-white shadow-md">
+        <div class="w-[70%] md:w-[580px]">
+            <div class="relative">
+                <input type="text" id="searchInput"
+                    placeholder="Search..."
+                    class="w-full py-4 pl-12 pr-4 text-gray-700 border border-gray-300 rounded-lg outline-none bg-white shadow-md">
 
-            <!-- Search Icon -->
-            <svg xmlns="http://www.w3.org/2000/svg"
-                class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-black"
-                fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-                    d="M21 21l-4.35-4.35m1.65-6.15a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z" />
-            </svg>
+                <svg xmlns="http://www.w3.org/2000/svg"
+                    class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-black"
+                    fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                        d="M21 21l-4.35-4.35m1.65-6.15a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z" />
+                </svg>
+            </div>
 
-            <!-- Search Results Dropdown -->
-            <div id="searchResults" class="absolute top-full left-0 w-full bg-white shadow-lg rounded-lg mt-4 overflow-hidden hidden">
+            <div id="searchResults" class="w-full bg-white shadow-lg rounded-lg mt-4 hidden">
                 <!-- Results will be injected here -->
             </div>
         </div>
@@ -321,6 +320,7 @@
             searchButton?.addEventListener("click", () => {
                 popupOverlay.classList.remove("hidden");
                 body.classList.add("overflow-hidden");
+                popupOverlay.scrollTop = 0;
                 searchInput.focus();
             });
 
@@ -367,10 +367,9 @@
                     const title = item.label || item.title?.english || item.title?.romaji || item.title?.native || "No Title";
                     const subtitle = item.subtitle || (item.type || '').replace('-', ' ');
                     const cover = item.coverImage?.extraLarge || null;
-                    const hasThumbnail = Boolean(cover);
-                    const thumb = hasThumbnail
+                    const thumb = cover
                         ? `<span class="relative inline-flex h-16 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded">
-                               <img src="${cover}" alt="Cover" class="h-full w-full object-cover">
+                               <img alt="Cover" class="h-full w-full object-cover">
                            </span>`
                         : '<span class="inline-flex h-16 w-12 flex-shrink-0" aria-hidden="true"></span>';
 
@@ -386,6 +385,16 @@
           <p class="text-gray-600 text-sm">${subtitle}</p>
         </div>
       `;
+
+                    if (cover) {
+                        const image = row.querySelector("img");
+                        if (item.coverImage.srcset) {
+                            image.addEventListener("error", () => image.removeAttribute("srcset"), { once: true });
+                            image.sizes = "48px";
+                            image.srcset = item.coverImage.srcset;
+                        }
+                        image.src = cover;
+                    }
 
                     row.addEventListener("click", () => {
                         if (item.url) {

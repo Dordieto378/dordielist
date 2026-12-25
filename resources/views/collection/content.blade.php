@@ -72,12 +72,7 @@
                 <div class="relative group">
                     <a href="{{ $link }}" class="block card overflow-hidden">
                         <div class="thumb-wrapper thumb-portrait rounded-lg shadow-lg responsive-cover w-[302px] h-[424px] overflow-hidden">
-                            <img
-                                src="{{ $thumbUrl }}"
-                                alt="{{ $ci->title ?? 'Cover' }}"
-                                loading="lazy"
-                                class="thumb-img w-full h-full"
-                            >
+                            <x-media-image :src="$thumbUrl" :alt="$ci->title ?? 'Cover'" variant="collection" />
                         </div>
                         <div class="py-3">
                             <p class="responsive-media-title text-red-600 font-bold" title="{{ $ci->title ?? 'Untitled' }}">

@@ -11,8 +11,7 @@
                 <a href="{{ $url }}" class="block">
                     <div class="thumb-wrapper thumb-portrait relative responsive-cover w-[242px] h-[339px] rounded-lg overflow-hidden shadow-lg">
                         {{-- Cover --}}
-                        <img src="{{ $cover }}" alt="Cover"
-                             class="thumb-img w-full h-full">
+                        <x-media-image :src="$cover" alt="Cover" variant="category" />
                     </div>
                 </a>
 

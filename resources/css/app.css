@@ -6,6 +6,72 @@
     .app-modal {
         @apply fixed inset-0 flex items-start justify-center overflow-y-auto px-4 py-8;
     }
+
+    .app-modal select:not([multiple], [size]) {
+        @apply appearance-none pr-8;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m19.5 8.25-7.5 7.5-7.5-7.5'/%3E%3C/svg%3E");
+        background-position: right 0.75rem center;
+        background-repeat: no-repeat;
+        background-size: 0.75rem;
+    }
+
+    .doujin-picker-field {
+        @apply relative flex min-h-10 min-w-0 items-center gap-2 rounded-sm border bg-white px-3 py-2 text-sm text-gray-900;
+    }
+
+    .doujin-picker-field:has(.doujin-picker-toggle:disabled) {
+        @apply opacity-50;
+    }
+
+    .doujin-picker-toggle {
+        @apply ml-auto shrink-0 disabled:cursor-not-allowed;
+    }
+
+    .doujin-picker-toggle::before {
+        @apply absolute inset-0 rounded-sm content-[''];
+    }
+
+    .doujin-picker-toggle:focus-visible::before {
+        @apply outline outline-2 outline-red-600;
+    }
+
+    .doujin-picker-chip {
+        @apply flex max-w-full items-center rounded-[0.2rem] bg-gray-200 px-3 py-2 text-sm text-gray-900 transition-all duration-200 ease-in-out;
+    }
+
+    .doujin-picker-remove {
+        @apply relative z-[1] ml-2 shrink-0 cursor-pointer select-none text-gray-500 hover:text-gray-800;
+    }
+
+    .doujin-picker-menu {
+        @apply absolute inset-x-0 top-full z-20 rounded-sm border bg-white shadow-lg;
+    }
+
+    .doujin-picker-option {
+        @apply relative block cursor-pointer px-1.5 py-px text-sm font-medium text-gray-900;
+    }
+
+    .doujin-picker-option > span {
+        @apply block rounded-[0.2rem] px-3 py-2 transition-all duration-200 ease-in-out;
+    }
+
+    .doujin-picker-option > input:checked + span {
+        @apply bg-gray-300 text-gray-700;
+    }
+
+    .doujin-picker-option:hover > span,
+    .doujin-picker-option:focus-visible > span,
+    .doujin-picker-option[data-active] > span,
+    .doujin-picker-option > input:focus-visible + span {
+        @apply bg-red-600 font-semibold text-white;
+    }
+
+    @media (forced-colors: active) {
+        .app-modal select:not([multiple], [size]) {
+            appearance: auto;
+            background-image: none;
+        }
+    }
 }
 
 @font-face {
@@ -276,7 +342,6 @@ body.responsive-drawer-open .responsive-header { width: calc(100% - var(--respon
 .responsive-chapter-grid.chapter-grid-rtl > * { direction: ltr; }
 .app-modal > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .app-modal .responsive-dialog-input { max-width: calc(100% - 2rem); }
-#searchResults { max-height: 60dvh; overflow-y: auto; }
 
 @media (min-width: 1280px) {
     .responsive-mobile-navigation[open] { display: none; }

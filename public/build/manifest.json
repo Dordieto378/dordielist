@@ -220,12 +220,12 @@
     "src": "node_modules/flag-icons/flags/4x3/vn.svg"
   },
   "resources/css/app.css": {
-    "file": "assets/app-DsUixfzb.css",
+    "file": "assets/app-DfC3Mx7g.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-gq00-Aim.js",
+    "file": "assets/app-DOzvpkej.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,

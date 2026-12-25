@@ -71,14 +71,6 @@
             ->map(fn ($name) => ['value' => $name, 'name' => $name])->values();
         $currentPrequels = session()->hasOldInput('relations_present') ? old('prequels', []) : $prequels->modelKeys();
         $currentSequels = session()->hasOldInput('relations_present') ? old('sequels', []) : $sequels->modelKeys();
-        $isAdmin = optional(auth()->user()?->role)->role === 'Admin';
-        $contentUploadRoute = route('chapters.upload', ['media' => $media->id]);
-        $contentUploadChunkRoute = route('chapters.upload.chunk', ['media' => $media->id]);
-        $contentUploadCompleteRoute = route('chapters.upload.complete', ['media' => $media->id]);
-        $contentResetRoute = route('chapters.reset', ['media' => $media->id]);
-        $contentUploadTitle = 'Upload Chapters';
-        $contentResetLabel = 'Reset Chapters';
-        $contentResetConfirm = 'Remove all uploaded chapters for this doujin?';
         $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
 
     @endphp
@@ -90,10 +82,7 @@
                 {{-- Left Column --}}
                 <div class="responsive-detail-sidebar flex flex-col items-center">
                     <div class="thumb-wrapper thumb-portrait relative w-[325px] h-[450px] overflow-hidden rounded">
-                        <img
-                            src="{{ $coverUrl ?? asset('images/no-image.jpg') }}"
-                            alt="Cover Image"
-                            class="thumb-img w-full h-full">
+                        <x-media-image :src="$coverUrl" variant="detail" />
                     </div>
                     @auth
                         @unless($isViewer)
@@ -194,18 +183,6 @@
                                     <span class="ml-1">Edit</span>
                                 </button>
 
-                                @if($isAdmin)
-                                    <button id="openMediaContentUploadModal" type="button" class="flex items-center justify-start w-full text-blue-950 py-2 rounded-sm hover:text-[#08875b]">
-                                        <svg xmlns="http://www.w3.org/2000/svg"
-                                             class="ml-[1.4rem] h-[1.1rem] w-[1.1rem] mr-[0.5rem] mb-[0.1rem]"
-                                             fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                                            <path stroke-linecap="round" stroke-linejoin="round"
-                                                  d="M12 5v14m-7-7h14" />
-                                        </svg>
-                                        <span class="ml-1">Upload Chapter(s)</span>
-                                    </button>
-                                @endif
-
                                 <form action="{{ route('doujin.destroy', ['media' => $media->id]) }}"
                                       method="POST"
                                       class="w-full"
@@ -248,7 +225,7 @@
                         <div>Publisher</div>
                         <div>
                             @if($media->doujinPublisher)
-                                <a href="{{ route('category', ['category' => 'doujins', 'publisher' => $media->doujin_publisher_id]) }}" class="text-blue-600 hover:underline">
+                                <a href="{{ route('category', ['category' => 'doujins', 'publisher' => $media->doujin_publisher_id]) }}" class="normal-case text-blue-600 hover:underline">
                                     {{ $media->doujinPublisher->name }}
                                 </a>
                             @else
@@ -310,7 +287,7 @@
                         <a href="{{ route('chapters.page', ['media' => $media->id, 'chapter' => $chapterRouteParam($page->chapter), 'page' => $page->page_number]) }}"
                            class="block cursor-pointer" aria-label="Read page {{ $page->page_number }}">
                             <div class="chapter-thumb-frame shadow-lg">
-                                <img src="{{ $thumbnail }}" alt="Page {{ $page->page_number }}" class="chapter-thumb-img" loading="lazy" decoding="async">
+                                <x-media-image :src="$thumbnail" :alt="'Page '.$page->page_number" variant="chapter" />
                                 <span class="absolute inset-0 z-10 pointer-events-none"
                                       style="background: linear-gradient(to top, rgba(0, 0, 0, 0.76) 0%, rgba(0, 0, 0, 0.46) 9%, rgba(0, 0, 0, 0.22) 18%, rgba(0, 0, 0, 0.08) 28%, rgba(0, 0, 0, 0.02) 36%, rgba(0, 0, 0, 0) 46%);"></span>
                                 <span class="absolute z-20 text-white text-lg font-semibold leading-none"
@@ -386,51 +363,7 @@
                             </div>
                         @endif
 
-                        <label class="block">
-                            <span class="block mb-2 text-red-600">Title</span>
-                            <input type="text" name="title_english" value="{{ $currentTitleEnglish ?? '' }}" required maxlength="255"
-                                   class="w-full rounded-md border border-gray-200 px-3 py-2 text-base bg-gray-100 focus:outline-none focus:ring-[0.2rem] focus:ring-red-600 text-gray-800" />
-                        </label>
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <label class="block">
-                                <span class="block mb-2 text-red-600">Author</span>
-                                <select id="doujinAuthorSelect" name="author"
-                                        {{ filled($currentNewAuthor) ? 'disabled' : 'required' }}
-                                        class="w-full rounded-md border border-gray-200 px-3 py-2 text-base bg-gray-100 focus:outline-none focus:ring-[0.2rem] focus:ring-red-600 text-gray-800 disabled:opacity-50">
-                                    <option value="" disabled {{ $currentAuthor ? '' : 'selected' }}>Select author</option>
-                                    @foreach($authorOptions as $authorName)
-                                        <option value="{{ $authorName }}" {{ ($currentAuthor ?? '') === $authorName ? 'selected' : '' }}>{{ $authorName }}</option>
-                                    @endforeach
-                                </select>
-                            </label>
-                            <label class="block">
-                                <span class="block mb-2 text-red-600">New Author</span>
-                                <input id="doujinNewAuthor" type="text" name="new_author" value="{{ $currentNewAuthor }}" maxlength="255"
-                                       placeholder="Add a new author"
-                                       class="w-full rounded-md border border-gray-200 px-3 py-2 text-base bg-gray-100 focus:outline-none focus:ring-[0.2rem] focus:ring-red-600 text-gray-800" />
-                            </label>
-                        </div>
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <label class="block min-w-0">
-                                <span class="block mb-2 text-red-600">Publisher</span>
-                                <select id="doujinPublisherSelect" name="publisher_id" class="w-full rounded-md border border-gray-200 bg-gray-100 px-3 py-2 text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-600">
-                                    <option value="">Not set</option>
-                                    @foreach($doujinPublishers as $publisher)
-                                        <option value="{{ $publisher->id }}" {{ (string) $currentPublisherId === (string) $publisher->id ? 'selected' : '' }}>{{ $publisher->name }}</option>
-                                    @endforeach
-                                </select>
-                            </label>
-                            @include('media._doujin-tags', ['mode' => 'edit', 'publisherInputId' => 'doujinPublisherSelect', 'inputName' => 'tags', 'publisherSelected' => filled($currentPublisherId), 'selectedTags' => $selectedEditTags, 'tagOptions' => $doujinTagOptions])
-                        </div>
-                        <label class="block">
-                            <span class="block mb-2 text-red-600">Description</span>
-                            <textarea name="description" rows="4" maxlength="10000" class="w-full rounded-md border border-gray-200 bg-gray-100 px-3 py-2 text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-600">{{ $currentDescription }}</textarea>
-                        </label>
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            @include('media._doujin-relation-picker', ['name' => 'prequels', 'label' => 'Prequels', 'selectedIds' => $currentPrequels, 'options' => $doujinOptions])
-                            @include('media._doujin-relation-picker', ['name' => 'sequels', 'label' => 'Sequels', 'selectedIds' => $currentSequels, 'options' => $doujinOptions])
-                        </div>
-                        <script type="application/json" data-doujin-relation-options>@json($doujinOptions)</script>
+                        @include('media._doujin-entry-fields')
                     </form>
                 </div>
 
@@ -444,83 +377,6 @@
                 </div>
             </div>
         </div>
-
-        @if($isAdmin)
-            <div
-              id="mediaContentUploadModal"
-              class="app-modal bg-black bg-opacity-50 hidden z-50"
-            >
-                <div class="relative bg-white p-4 text-left shadow-2xl w-[800px] rounded-lg">
-                    <div class="flex justify-between items-start pb-4 pt-2 border-b ml-4 mr-4 border-gray-200">
-                        <h3 class="text-lg font-bold text-gray-800">{{ $contentUploadTitle }}</h3>
-                        <button id="closeMediaContentUploadModal" type="button" class="text-gray-400 hover:text-gray-900" aria-label="Close Upload Modal">
-                            <span class="sr-only">Close</span>
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none"
-                                 viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
-                                <path stroke-linecap="round" stroke-linejoin="round"
-                                      d="M6 18L18 6M6 6l12 12"/>
-                            </svg>
-                        </button>
-                    </div>
-
-                    <div class="border-b border-gray-200 mr-4 ml-4">
-                        <form method="POST" action="{{ $contentUploadRoute }}" enctype="multipart/form-data" class="space-y-4 py-4" id="mediaContentUploadForm">
-                            @csrf
-                            <input type="hidden" name="replace_existing" id="mediaContentReplaceExisting" value="0">
-
-                            <div id="mediaContentUploadError" class="app-alert app-alert-error px-4 py-3 text-sm {{ session('media_content_upload_error') ? '' : 'hidden' }}">
-                                <span id="mediaContentUploadErrorText">{{ session('media_content_upload_error') }}</span>
-                            </div>
-
-                            <div>
-                                <span class="block mb-2 text-red-600 font-medium">ZIP File</span>
-                                <input
-                                  id="mediaContentArchiveInput"
-                                  type="file"
-                                  name="archive"
-                                  accept=".zip"
-                                  class="sr-only"
-                                />
-                                <label
-                                  for="mediaContentArchiveInput"
-                                  class="flex w-full cursor-pointer items-center justify-between gap-4 rounded-md border border-gray-200 bg-gray-100 px-3 py-2 text-base text-gray-800 font-medium focus-within:ring-[0.2rem] focus-within:ring-red-600"
-                                >
-                                    <span
-                                      id="mediaContentArchiveName"
-                                      class="min-w-0 flex-1 truncate text-gray-500"
-                                      data-placeholder="No ZIP selected"
-                                    >
-                                        No ZIP selected
-                                    </span>
-                                    <span class="flatGreen shrink-0 rounded-[0.19rem] px-3 py-2 text-sm font-medium text-white">
-                                        Select ZIP
-                                    </span>
-                                </label>
-                            </div>
-                        </form>
-                    </div>
-
-                    <div class="mb-2 px-4 pt-4 flex items-center justify-between gap-3">
-                        <form method="POST" action="{{ $contentResetRoute }}" data-confirm="{{ $contentResetConfirm }}">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="rounded bg-red-600 px-5 py-3 text-white transition-colors hover:bg-red-700">
-                                {{ $contentResetLabel }}
-                            </button>
-                        </form>
-
-                        <div class="flex items-center gap-3">
-                            <button id="cancelMediaContentUploadModal" type="button" class="px-5 py-3 rounded border border-gray-200 text-gray-700 font-medium hover:bg-gray-100 transition-colors">
-                                Cancel
-                            </button>
-                            <button id="submitMediaContentUploadBtn" form="mediaContentUploadForm" type="submit" class="flatGreen transition-200 text-white px-5 py-3 rounded" data-default-label="Upload ZIP" data-replace-label="Replace Existing">
-                                Upload ZIP
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        @endif
 
         <div
           id="addToCollectionModal"
@@ -663,42 +519,25 @@
                 const editModal      = document.getElementById('editEntryModal');
                 const addModal       = document.getElementById('addToCollectionModal');
                 const createModal    = document.getElementById('createCollectionModal');
-                const uploadModal    = document.getElementById('mediaContentUploadModal');
                 const openEditBtn    = document.getElementById('openEditEntryModal');
                 const openAddBtn     = document.getElementById('openAddToCollection');
-                const openUploadBtn  = document.getElementById('openMediaContentUploadModal');
                 const closeEditBtn   = document.getElementById('closeEditModal');
                 const closeAddBtn    = document.getElementById('closeAddModal');
-                const closeUploadBtn = document.getElementById('closeMediaContentUploadModal');
                 const cancelEditBtn  = document.getElementById('cancelEditModal');
-                const cancelUploadBtn = document.getElementById('cancelMediaContentUploadModal');
                 const openCreateBtn  = document.getElementById('openInlineCreateCollection');
                 const closeCreateBtn = document.getElementById('closeCreateModal');
                 const createForm     = document.getElementById('collectionCreateForm');
                 const listContainer  = document.getElementById('collectionCheckboxList');
-                const mediaContentUploadForm = document.getElementById('mediaContentUploadForm');
-                const archiveInput   = document.getElementById('mediaContentArchiveInput');
-                const archiveName    = document.getElementById('mediaContentArchiveName');
-                const uploadError    = document.getElementById('mediaContentUploadError');
-                const uploadErrorText = document.getElementById('mediaContentUploadErrorText');
-                const replaceExistingInput = document.getElementById('mediaContentReplaceExisting');
-                const submitUploadBtn = document.getElementById('submitMediaContentUploadBtn');
-                const uploadChunkRoute = @json($contentUploadChunkRoute);
-                const uploadCompleteRoute = @json($contentUploadCompleteRoute);
-                const uploadChunkSizeBytes = 8 * 1024 * 1024;
-                let currentUploadSession = null;
                 const doujinAuthorSelect = document.getElementById('doujinAuthorSelect');
                 const doujinNewAuthor = document.getElementById('doujinNewAuthor');
                 const shouldOpenEditModal = @json(session('open_edit_doujin_modal', false));
-                const shouldOpenUploadModal = @json(session('open_media_content_upload_modal', false));
 
                 const lockBody = () => document.body.classList.add('overflow-hidden');
                 const unlockBody = () => {
                     const editHidden = !editModal || editModal.classList.contains('hidden');
                     const addHidden = !addModal || addModal.classList.contains('hidden');
                     const createHidden = !createModal || createModal.classList.contains('hidden');
-                    const uploadHidden = !uploadModal || uploadModal.classList.contains('hidden');
-                    if (editHidden && addHidden && createHidden && uploadHidden) {
+                    if (editHidden && addHidden && createHidden) {
                         document.body.classList.remove('overflow-hidden');
                     }
                 };
@@ -733,17 +572,6 @@
                     createModal.classList.add('hidden');
                     unlockBody();
                 };
-                const showUpload = () => {
-                    if (!uploadModal) return;
-                    uploadModal.classList.remove('hidden');
-                    lockBody();
-                };
-                const hideUpload = () => {
-                    if (!uploadModal) return;
-                    uploadModal.classList.add('hidden');
-                    resetUploadState();
-                    unlockBody();
-                };
                 const syncAuthorSelection = () => {
                     if (!doujinAuthorSelect) return;
                     const addingAuthor = Boolean(doujinNewAuthor?.value.trim());
@@ -752,133 +580,6 @@
                 };
                 doujinNewAuthor?.addEventListener('input', syncAuthorSelection);
                 syncAuthorSelection();
-                const syncArchiveName = () => {
-                    if (!archiveInput || !archiveName) return;
-                    const selectedFile = archiveInput.files?.[0];
-                    const placeholder = archiveName.dataset.placeholder ?? 'No ZIP selected';
-                    archiveName.textContent = selectedFile ? selectedFile.name : placeholder;
-                    archiveName.classList.toggle('text-gray-500', !selectedFile);
-                    archiveName.classList.toggle('text-gray-800', Boolean(selectedFile));
-                };
-                const setUploadBusy = (isBusy, label = null) => {
-                    if (!submitUploadBtn) return;
-                    submitUploadBtn.disabled = isBusy;
-                    submitUploadBtn.classList.toggle('opacity-60', isBusy);
-                    submitUploadBtn.classList.toggle('cursor-not-allowed', isBusy);
-                    if (isBusy && label) {
-                        submitUploadBtn.textContent = label;
-                    } else if (!isBusy) {
-                        setReplaceMode(replaceExistingInput?.value === '1');
-                    }
-                };
-                const setReplaceMode = (canReplace) => {
-                    if (replaceExistingInput) {
-                        replaceExistingInput.value = canReplace ? '1' : '0';
-                    }
-                    if (!submitUploadBtn) return;
-
-                    submitUploadBtn.textContent = canReplace
-                        ? (submitUploadBtn.dataset.replaceLabel || 'Replace Existing')
-                        : (submitUploadBtn.dataset.defaultLabel || 'Upload ZIP');
-
-                    submitUploadBtn.classList.toggle('flatGreen', !canReplace);
-                    submitUploadBtn.classList.toggle('bg-red-600', canReplace);
-                    submitUploadBtn.classList.toggle('hover:bg-red-700', canReplace);
-                };
-                const setUploadError = (message, canReplace = false) => {
-                    if (uploadErrorText) {
-                        uploadErrorText.textContent = message;
-                    }
-                    if (uploadError) {
-                        uploadError.classList.remove('hidden');
-                    }
-                    setReplaceMode(canReplace);
-                };
-                const clearUploadError = () => {
-                    if (uploadErrorText) {
-                        uploadErrorText.textContent = '';
-                    }
-                    if (uploadError) {
-                        uploadError.classList.add('hidden');
-                    }
-                };
-                const resetUploadState = (keepError = false) => {
-                    setUploadBusy(false);
-                    setReplaceMode(false);
-                    currentUploadSession = null;
-                    if (!keepError) {
-                        clearUploadError();
-                    }
-                };
-                const createUploadId = () => {
-                    const fallback = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-                    const value = window.crypto?.randomUUID ? window.crypto.randomUUID() : fallback;
-                    return value.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
-                };
-                const uploadFileKey = (file) => [file.name, file.size, file.lastModified].join(':');
-                const parseUploadResponse = async (response) => {
-                    let payload = {};
-                    try {
-                        payload = await response.json();
-                    } catch (err) {
-                        payload = {};
-                    }
-
-                    if (!response.ok) {
-                        throw {
-                            message: payload.message || 'Upload failed.',
-                            canReplace: Boolean(payload.can_replace),
-                        };
-                    }
-
-                    return payload;
-                };
-                const uploadChunks = async (file, session, token) => {
-                    for (let chunkIndex = 0; chunkIndex < session.totalChunks; chunkIndex++) {
-                        const start = chunkIndex * uploadChunkSizeBytes;
-                        const end = Math.min(file.size, start + uploadChunkSizeBytes);
-                        const chunk = file.slice(start, end);
-                        const formData = new FormData();
-                        formData.append('upload_id', session.uploadId);
-                        formData.append('chunk_index', String(chunkIndex));
-                        formData.append('total_chunks', String(session.totalChunks));
-                        formData.append('archive_chunk', chunk, `${file.name}.part${chunkIndex}`);
-
-                        const res = await fetch(uploadChunkRoute, {
-                            method: 'POST',
-                            headers: {
-                                'Accept': 'application/json',
-                                'X-Requested-With': 'XMLHttpRequest',
-                                ...(token ? { 'X-CSRF-TOKEN': token } : {}),
-                            },
-                            body: formData,
-                        });
-
-                        await parseUploadResponse(res);
-
-                        const percent = Math.max(1, Math.min(99, Math.round(((chunkIndex + 1) / session.totalChunks) * 100)));
-                        setUploadBusy(true, `Uploading ${percent}%`);
-                    }
-                };
-                const completeUpload = async (session, file, token) => {
-                    const formData = new FormData();
-                    formData.append('upload_id', session.uploadId);
-                    formData.append('total_chunks', String(session.totalChunks));
-                    formData.append('original_name', file.name);
-                    formData.append('replace_existing', replaceExistingInput?.value === '1' ? '1' : '0');
-
-                    const res = await fetch(uploadCompleteRoute, {
-                        method: 'POST',
-                        headers: {
-                            'Accept': 'application/json',
-                            'X-Requested-With': 'XMLHttpRequest',
-                            ...(token ? { 'X-CSRF-TOKEN': token } : {}),
-                        },
-                        body: formData,
-                    });
-
-                    return parseUploadResponse(res);
-                };
 
                 if (openEditBtn) {
                     openEditBtn.addEventListener('click', showEdit);
@@ -897,83 +598,6 @@
                 }
                 if (shouldOpenEditModal) {
                     showEdit();
-                }
-                if (openUploadBtn) {
-                    openUploadBtn.addEventListener('click', () => {
-                        resetUploadState();
-                        showUpload();
-                    });
-                }
-                if (closeUploadBtn && uploadModal) {
-                    closeUploadBtn.addEventListener('click', hideUpload);
-                    uploadModal.addEventListener('click', (e) => {
-                        if (e.target === uploadModal) hideUpload();
-                    });
-                    document.addEventListener('keyup', (e) => {
-                        if (e.key === 'Escape' && !uploadModal.classList.contains('hidden')) hideUpload();
-                    });
-                }
-                if (cancelUploadBtn) {
-                    cancelUploadBtn.addEventListener('click', hideUpload);
-                }
-                if (archiveInput) {
-                    syncArchiveName();
-                    archiveInput.addEventListener('change', () => {
-                        syncArchiveName();
-                        resetUploadState();
-                    });
-                }
-                if (shouldOpenUploadModal) {
-                    resetUploadState(true);
-                    showUpload();
-                    syncArchiveName();
-                }
-                if (mediaContentUploadForm) {
-                    mediaContentUploadForm.addEventListener('submit', async (e) => {
-                        e.preventDefault();
-
-                        if (!archiveInput?.files?.length) {
-                            setUploadError('Upload a ZIP archive.');
-                            showUpload();
-                            return;
-                        }
-
-                        const token = document.querySelector('meta[name="csrf-token"]')?.content;
-                        const selectedFile = archiveInput.files[0];
-                        const fileKey = uploadFileKey(selectedFile);
-                        const canReuseUpload = currentUploadSession
-                            && currentUploadSession.fileKey === fileKey;
-                        setUploadBusy(true, submitUploadBtn?.dataset.defaultLabel || 'Upload ZIP');
-
-                        try {
-                            if (!canReuseUpload) {
-                                currentUploadSession = {
-                                    uploadId: createUploadId(),
-                                    totalChunks: Math.max(1, Math.ceil(selectedFile.size / uploadChunkSizeBytes)),
-                                    fileKey,
-                                };
-                                await uploadChunks(selectedFile, currentUploadSession, token);
-                            }
-
-                            await completeUpload(currentUploadSession, selectedFile, token);
-                            currentUploadSession = null;
-                            window.location.reload();
-                            return;
-                        } catch (err) {
-                            const canReplace = Boolean(err?.canReplace);
-                            const message = canReplace
-                                ? `${err?.message || 'This number already exists.'} Click Replace Existing to overwrite it, or Cancel to keep the current one.`
-                                : (err?.message || 'Upload failed.');
-
-                            if (!canReplace) {
-                                currentUploadSession = null;
-                            }
-                            setUploadError(message, canReplace);
-                            showUpload();
-                        } finally {
-                            setUploadBusy(false);
-                        }
-                    });
                 }
 
                 if (openAddBtn) {

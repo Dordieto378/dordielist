@@ -258,6 +258,15 @@ class CategoryController extends Controller
                 $q->whereHas('doujinAuthors', fn ($query) => $query->where('name', $author));
             }
 
+            $selectedDoujinTagFilter = $request->query('doujin_tag_filter');
+            if ($selectedDoujinTagFilter === 'with') {
+                $q->has('doujinTags');
+            } elseif ($selectedDoujinTagFilter === 'without') {
+                $q->doesntHave('doujinTags');
+            } else {
+                $selectedDoujinTagFilter = '';
+            }
+
             $doujinPublishers = DoujinPublisher::orderBy('name')->get();
             $publisherParam = $request->query('publisher');
             $publisherId = is_scalar($publisherParam) ? filter_var($publisherParam, FILTER_VALIDATE_INT) : null;
@@ -266,7 +275,7 @@ class CategoryController extends Controller
             $tagParam = $request->query('doujin_tags', []);
             $requestedTags = collect(is_array($tagParam) ? $tagParam : explode(',', (string) $tagParam))
                 ->filter(fn ($id) => is_scalar($id) && ctype_digit((string) $id))->map(fn ($id) => (int) $id);
-            $selectedDoujinTags = $selectedPublisher
+            $selectedDoujinTags = $selectedPublisher && $selectedDoujinTagFilter !== 'without'
                 ? $doujinTagOptions->where('publisher_id', $selectedPublisher->id)->whereIn('id', $requestedTags)->values()
                 : collect();
             if ($selectedPublisher) {
@@ -300,6 +309,11 @@ class CategoryController extends Controller
                 ->mapWithKeys(fn (DoujinAuthor $author) => [
                     $author->name => DoujinAuthorLinks::payload($author),
                 ]);
+            $showImport = $request->user()?->role?->role !== 'Viewer';
+            $doujinOptions = $showImport
+                ? Media::where('type', 'doujin')->orderBy('title_english')->orderBy('id')->get(['id', 'title_english', 'slug'])
+                    ->map(fn (Media $entry) => ['id' => $entry->id, 'title' => $entry->title_english ?: ($entry->slug ?: 'No Title')])
+                : collect();
             $cards = $p->getCollection()
                 ->map(fn ($row) => $this->toCard($row))
                 ->values();
@@ -313,11 +327,14 @@ class CategoryController extends Controller
                 'nameOrder' => $nameOrder,
                 'allAuthors' => $allAuthors,
                 'allAuthorLinks' => $allAuthorLinks,
+                'doujinImportAuthors' => $showImport ? DoujinAuthor::orderBy('name')->pluck('name') : collect(),
+                'doujinOptions' => $doujinOptions,
                 'selectedAuthors' => $selectedAuthors,
                 'doujinPublishers' => $doujinPublishers,
                 'doujinTagOptions' => $doujinTagOptions,
                 'selectedPublisher' => $selectedPublisher,
                 'selectedDoujinTags' => $selectedDoujinTags,
+                'selectedDoujinTagFilter' => $selectedDoujinTagFilter,
                 ...$collectionFilter,
             ]);
         }

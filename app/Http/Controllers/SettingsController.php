@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Chapter;
 use App\Models\DoujinAuthor;
+use App\Models\DoujinPublisher;
 use App\Models\Media;
 use App\Models\Role;
 use App\Models\User;
@@ -203,6 +204,55 @@ class SettingsController extends Controller
 
         return redirect()
             ->route('settings.users');
+    }
+
+    public function doujinPublishers()
+    {
+        $this->abortIfViewer();
+
+        $publishers = DoujinPublisher::withCount(['doujins', 'tags'])->orderBy('name')->get();
+
+        return view('settings.doujin-publishers', compact('publishers'));
+    }
+
+    public function saveDoujinPublisher(Request $request, ?DoujinPublisher $publisher = null)
+    {
+        $this->abortIfViewer();
+
+        $validator = Validator::make($request->only('name'), [
+            'name' => ['bail', 'required', 'string', 'max:255', Rule::unique('doujin_publishers')->ignore($publisher?->id)],
+        ], [
+            'name.required' => 'Enter a publisher name.',
+            'name.unique' => 'A publisher with this name already exists.',
+        ], ['name' => 'publisher name']);
+
+        if ($validator->fails()) {
+            return to_route('settings.doujin-publishers')
+                ->withErrors($validator)
+                ->withInput($request->only('name'))
+                ->with('edit_publisher_id', $publisher?->id);
+        }
+
+        $publisher ??= new DoujinPublisher();
+        $publisher->fill($validator->validated())->save();
+
+        return to_route('settings.doujin-publishers')
+            ->with('status', $publisher->wasRecentlyCreated ? 'Publisher added.' : 'Publisher saved.');
+    }
+
+    public function destroyDoujinPublisher(Request $request, DoujinPublisher $publisher)
+    {
+        $this->abortIfViewer();
+
+        if (filter_var($request->input('confirm_publisher_id'), FILTER_VALIDATE_INT) !== $publisher->id) {
+            return to_route('settings.doujin-publishers')
+                ->withErrors(['delete' => 'Could not confirm which publisher to delete.']);
+        }
+
+        // The foreign keys clear publisher assignments and remove only this publisher's tags.
+        $publisher->delete();
+
+        return to_route('settings.doujin-publishers')->with('status', 'Publisher deleted.');
     }
 
     public function doujinAuthors()

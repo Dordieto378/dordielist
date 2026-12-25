@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\DoujinAuthor;
+use App\Models\DoujinPublisher;
+use App\Models\DoujinTag;
 use App\Models\Media;
 use App\Models\Role;
 use App\Models\User;
@@ -18,14 +20,26 @@ class DoujinEntryTest extends TestCase
 
     public function test_add_doujin_popup_accepts_author_folders_and_previews_a_batch(): void
     {
-        $this
+        $response = $this
             ->actingAs($this->manager())
             ->get(route('category', ['category' => 'doujins']))
             ->assertOk()
             ->assertSee('id="doujinFolderInput"', false)
             ->assertSee('webkitdirectory', false)
             ->assertSee('id="doujinImportFiles"', false)
+            ->assertSee('id="doujinImportEditor"', false)
+            ->assertSee('name="title_english"', false)
+            ->assertSee('name="publisher_id"', false)
+            ->assertSee('name="description"', false)
+            ->assertSee('data-doujin-relation-picker="prequels"', false)
+            ->assertSee('data-doujin-relation-picker="sequels"', false)
             ->assertDontSee('name="new_author[]"', false);
+
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent(), LIBXML_NONET);
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(1, $xpath->query('//*[@id="doujinImportEditor" and not(@disabled) and not(contains(concat(" ", normalize-space(@class), " "), " hidden "))]')->length);
+        $this->assertSame(1, $xpath->query('//button[@id="submitAddDoujinBtn" and @disabled]')->length);
     }
 
     public function test_uploaded_doujin_rejects_multiple_new_authors(): void
@@ -138,6 +152,9 @@ class DoujinEntryTest extends TestCase
         $media->doujinAuthors()->attach($author);
         $this->actingAs($this->manager())->get(route('doujins.show', $media))
             ->assertOk()
+            ->assertDontSee('Upload Chapter(s)')
+            ->assertDontSee('mediaContentUploadModal', false)
+            ->assertDontSee('mediaContentUploadForm', false)
             ->assertSee('name="title_english"', false)
             ->assertSee('name="new_author"', false)
             ->assertSee('name="author"', false)
@@ -206,6 +223,90 @@ class DoujinEntryTest extends TestCase
 
         $this->assertSame(1, Media::where('type', 'doujin')->where('title_english', $title)->count());
         $this->assertSame([$first->id], $existing->fresh()->doujinAuthors->modelKeys());
+    }
+
+    public function test_folder_upload_saves_edited_details_and_keeps_existing_entries_on_retry(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+        $this->actingAs($this->manager());
+        $publisher = DoujinPublisher::create(['name' => 'Import Publisher '.Str::random(8)]);
+        $prequel = $this->doujin('Import Prequel');
+        $sequel = $this->doujin('Import Sequel');
+        $title = 'Edited Title '.Str::random(8);
+        $author = 'New Import Author '.Str::random(8);
+        $path = 'Collection/Folder Author/ZIP Title.zip';
+        $details = [
+            'title_english' => $title,
+            'new_author' => [$author],
+            'publisher_id' => $publisher->id,
+            'description' => 'Written before uploading.',
+            'tags' => ['Mystery', 'Adventure'],
+            'prequels' => [$prequel->id],
+            'sequels' => [$sequel->id],
+        ];
+
+        $response = $this->uploadFolderZip($path, metadata: $details)->assertOk()->assertJsonPath('skipped', false);
+        $media = Media::findOrFail($response->json('media_id'));
+        $this->assertSame($title, $media->title_english);
+        $this->assertSame([$author], $media->doujinAuthors->pluck('name')->all());
+        $this->assertSame($publisher->id, $media->doujin_publisher_id);
+        $this->assertSame($details['description'], $media->description);
+        $this->assertSame(['Adventure', 'Mystery'], $media->doujinTags->pluck('name')->all());
+        $this->assertSame([$prequel->id], $media->doujinPrequels->modelKeys());
+        $this->assertSame([$sequel->id], $media->doujinSequels->modelKeys());
+
+        $this->uploadFolderZip($path, metadata: [...$details, 'description' => 'Retry text'])
+            ->assertOk()->assertJsonPath('skipped', true)->assertJsonPath('media_id', $media->id);
+        $this->assertSame($details['description'], $media->fresh()->description);
+    }
+
+    public function test_multi_chapter_folder_upload_applies_metadata_and_connects_the_ends_of_the_series(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+        $this->actingAs($this->manager());
+        $publisher = DoujinPublisher::create(['name' => 'Series Publisher '.Str::random(8)]);
+        $author = $this->author('Selected Import Author');
+        $prequel = $this->doujin('Before the Series');
+        $sequel = $this->doujin('After the Series');
+        $title = 'Import Series '.Str::random(8);
+
+        $response = $this->uploadFolderZip('Collection/Folder Author/Series.zip', metadata: [
+            'title_english' => $title,
+            'existing_author' => $author->name,
+            'publisher_id' => $publisher->id,
+            'description' => 'Series synopsis.',
+            'tags' => ['Adventure'],
+            'prequels' => [$prequel->id],
+            'sequels' => [$sequel->id],
+        ], chapters: 2)->assertOk();
+        $entries = Media::findOrFail($response->json('media_id'))->doujinSeries->entries;
+        $this->assertSame([$title.' - Chapter 1', $title.' - Chapter 2'], $entries->pluck('title_english')->all());
+        [$first, $last] = $entries->all();
+        foreach ($entries as $entry) {
+            $this->assertSame([$author->id], $entry->doujinAuthors->modelKeys());
+            $this->assertSame($publisher->id, $entry->doujin_publisher_id);
+            $this->assertSame('Series synopsis.', $entry->description);
+            $this->assertSame(['Adventure'], $entry->doujinTags->pluck('name')->all());
+        }
+        $this->assertSame([$prequel->id], $first->doujinPrequels->modelKeys());
+        $this->assertSame([$last->id], $first->doujinSequels->modelKeys());
+        $this->assertSame([$sequel->id], $last->doujinSequels->modelKeys());
+    }
+
+    public function test_folder_upload_rejects_tags_without_a_publisher(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+        $this->actingAs($this->manager());
+        $title = 'Invalid Metadata '.Str::random(8);
+        $tag = 'Unscoped Import Tag '.Str::random(8);
+
+        $this->uploadFolderZip('Collection/Folder Author/'.$title.'.zip', metadata: ['tags' => [$tag]])
+            ->assertUnprocessable()->assertJsonPath('message', 'Choose a publisher before adding tags.');
+        $this->assertDatabaseMissing('media', ['type' => 'doujin', 'title_english' => $title]);
+        $this->assertFalse(DoujinTag::where('name', $tag)->exists());
     }
 
     public function test_folder_names_with_and_are_stored_as_one_author(): void
@@ -312,7 +413,7 @@ class DoujinEntryTest extends TestCase
         Storage::disk('public')->assertMissing($laterChapterPage);
     }
 
-    private function makeDoujinZip(bool $flat = false): string
+    private function makeDoujinZip(bool $flat = false, int $chapters = 1): string
     {
         $directory = storage_path('framework/testing');
         if (!is_dir($directory)) {
@@ -320,9 +421,11 @@ class DoujinEntryTest extends TestCase
         }
 
         $path = $directory.'/doujin-'.Str::uuid().'.zip';
-        if ($flat) {
+        if ($flat || $chapters > 1) {
             $zip = new \PharData($path);
-            $zip->addFromString('001.jpg', 'image');
+            for ($chapter = 1; $chapter <= $chapters; $chapter++) {
+                $zip->addFromString($flat ? '001.jpg' : sprintf('%03d/001.jpg', $chapter), 'image');
+            }
 
             return $path;
         }
@@ -334,9 +437,9 @@ class DoujinEntryTest extends TestCase
         return $path;
     }
 
-    private function uploadFolderZip(string $relativePath, bool $flat = false): \Illuminate\Testing\TestResponse
+    private function uploadFolderZip(string $relativePath, bool $flat = false, array $metadata = [], int $chapters = 1): \Illuminate\Testing\TestResponse
     {
-        $zipPath = $this->makeDoujinZip($flat);
+        $zipPath = $this->makeDoujinZip($flat, $chapters);
         $this->beforeApplicationDestroyed(fn () => @unlink($zipPath));
         $uploadId = (string) Str::uuid();
         $chunks = str_split(file_get_contents($zipPath), 80);
@@ -354,6 +457,7 @@ class DoujinEntryTest extends TestCase
             'total_chunks' => count($chunks),
             'original_name' => basename($relativePath),
             'relative_path' => $relativePath,
+            ...$metadata,
         ]);
     }
 

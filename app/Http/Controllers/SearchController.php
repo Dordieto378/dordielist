@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Media;
+use App\Support\InfoPreview;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -208,7 +209,10 @@ class SearchController extends Controller
             'thumbnail_label' => null,
             'sort_rank' => 0,
             'cover' => $cover,
-            'coverImage' => ['extraLarge' => $cover],
+            'coverImage' => [
+                'extraLarge' => $cover,
+                'srcset' => InfoPreview::forImage($cover)?->srcset(small: true),
+            ],
             'isNsfw' => $isNsfw,
             'isAdult' => $isNsfw,
         ];

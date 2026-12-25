@@ -50,10 +50,7 @@
             {{-- Left Column: Image & Buttons --}}
             <div class="responsive-detail-sidebar flex flex-col items-center">
                 <div class="thumb-wrapper thumb-portrait relative w-[325px] h-[450px] overflow-hidden rounded">
-                    <img
-                        src="{{ $item['image']['url'] ?? asset('images/no-image.jpg') }}"
-                        alt="Cover Image"
-                        class="thumb-img w-full h-full">
+                    <x-media-image :src="$item['image']['url'] ?? asset('images/no-image.jpg')" variant="detail" />
                 </div>
                 @auth
                   @unless($isViewer)

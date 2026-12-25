@@ -212,10 +212,7 @@
             {{-- Left Column: Image & Buttons --}}
             <div class="responsive-detail-sidebar flex flex-col items-center">
                 <div class="thumb-wrapper thumb-portrait relative w-[325px] h-[450px] overflow-hidden rounded">
-                    <img
-                        src="{{ $item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg') }}"
-                        alt="Cover Image"
-                        class="thumb-img w-full h-full">
+                    <x-media-image :src="$item['coverImage']['extraLarge'] ?? asset('images/no-image.jpg')" variant="detail" />
                 </div>
                 @auth
                 @if ((($isEpisodeBased || $isMovie) && $dordieWatchLaunchUrl) || ! $isViewer)
@@ -664,11 +661,7 @@
                         <div onclick="window.location.href='{{ route('chapters.page', $chapterRouteParams) }}'"
                              class="cursor-pointer">
                             <div class="chapter-thumb-frame shadow-lg">
-                                <img
-                                    src="{{ $thumb }}"
-                                    alt="{{ $chapter->chapter_title }}"
-                                    class="chapter-thumb-img"
-                                >
+                                <x-media-image :src="$thumb" :alt="$chapter->chapter_title" variant="chapter" />
                                 <span class="absolute inset-0 z-10 pointer-events-none"
                                       style="background: linear-gradient(to top, rgba(0, 0, 0, 0.76) 0%, rgba(0, 0, 0, 0.46) 9%, rgba(0, 0, 0, 0.22) 18%, rgba(0, 0, 0, 0.08) 28%, rgba(0, 0, 0, 0.02) 36%, rgba(0, 0, 0, 0) 46%);"></span>
                                 <span class="absolute z-20 text-white text-lg font-semibold leading-none"

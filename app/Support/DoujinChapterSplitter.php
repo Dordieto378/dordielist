@@ -18,7 +18,7 @@ use Throwable;
 class DoujinChapterSplitter
 {
     /** Keep chapter/page IDs so saved reading positions survive the split. */
-    public function split(Media $media): int
+    public function split(Media $media, array $sequels = []): int
     {
         if ($media->type !== 'doujin') {
             return 0;
@@ -28,12 +28,15 @@ class DoujinChapterSplitter
         $disk = Storage::disk('public');
 
         try {
-            return DB::transaction(function () use ($media, $disk, &$moves) {
+            return DB::transaction(function () use ($media, $disk, $sequels, &$moves) {
                 $source = Media::with(['doujinAuthors', 'doujinTags'])->lockForUpdate()->findOrFail($media->id);
                 $chapters = Chapter::with(['pages' => fn ($query) => $query->orderBy('page_number')->orderBy('id')])
                     ->where('media_fk', $source->id)->where('item_type', 'doujin')
                     ->orderBy('chapter_number')->orderBy('id')->lockForUpdate()->get();
                 if ($chapters->count() < 2) {
+                    if ($sequels !== []) {
+                        $source->doujinSequels()->syncWithoutDetaching($sequels);
+                    }
                     return 0;
                 }
 
@@ -89,6 +92,10 @@ class DoujinChapterSplitter
                     DB::table('doujin_relations')->insertOrIgnore([
                         'prequel_id' => $entryIds[$index - 1], 'sequel_id' => $entryIds[$index],
                     ]);
+                }
+
+                if ($sequels !== []) {
+                    $entry->doujinSequels()->syncWithoutDetaching($sequels);
                 }
 
                 return $chapters->count() - 1;

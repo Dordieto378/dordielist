@@ -44,6 +44,7 @@
                     'currentPrequels' => [],
                     'currentSequels' => [],
                 ])
+                @include('media._doujin-list-field', ['currentList' => 'PLANNING'])
             </fieldset>
 
             <div id="doujinImportProgress" class="hidden" aria-live="polite">

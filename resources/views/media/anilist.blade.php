@@ -98,6 +98,7 @@
         'RELEASING' => 'Releasing',
         'NOT_YET_RELEASED' => 'Not Yet Released',
         'CANCELLED' => 'Cancelled',
+        'HIATUS' => 'On Hiatus',
     ];
     $status = $item['status'] ?? 'N/A';
     $status = $statusMapping[$status] ?? ucfirst(strtolower($status));

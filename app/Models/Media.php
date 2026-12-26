@@ -9,6 +9,15 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Media extends Model
 {
+    public const READING_LIST_OPTIONS = [
+        'CURRENT' => 'Reading',
+        'REPEATING' => 'Rereading',
+        'PAUSED' => 'Paused',
+        'COMPLETED' => 'Completed',
+        'DROPPED' => 'Dropped',
+        'PLANNING' => 'Planning',
+    ];
+
     public const METADATA_RELATIONS = [
         'anilistTags:id,name',
         'anilistGenres:id,name',
@@ -27,6 +36,15 @@ class Media extends Model
     protected $guarded = [];
 
     public $timestamps = false;
+
+    protected static function booted(): void
+    {
+        static::creating(function (Media $media) {
+            if ($media->type === 'doujin' && blank($media->list_status)) {
+                $media->list_status = 'PLANNING';
+            }
+        });
+    }
 
     public function anilistTags(): BelongsToMany
     {

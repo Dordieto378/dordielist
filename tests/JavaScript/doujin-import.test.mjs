@@ -95,6 +95,7 @@ test('only the edited ZIP sends its own metadata when the batch completes', asyn
     entries[0].metadata = {
         title: 'Edited title', existingAuthor: '', newAuthor: 'New artist', publisher: '2',
         description: 'Synopsis', tags: ['First tag', 'Second tag'], prequels: ['10'], sequels: ['11', '12'],
+        listStatus: 'COMPLETED',
     };
     const completed = [];
     await importDoujinQueue(entries, {
@@ -112,6 +113,7 @@ test('only the edited ZIP sends its own metadata when the batch completes', asyn
     assert.deepEqual(edited.getAll('new_author[]'), ['New artist']);
     assert.equal(edited.get('publisher_id'), '2');
     assert.equal(edited.get('description'), 'Synopsis');
+    assert.equal(edited.get('list_status'), 'COMPLETED');
     assert.deepEqual(edited.getAll('tags[]'), ['First tag', 'Second tag']);
     assert.deepEqual(edited.getAll('prequels[]'), ['10']);
     assert.deepEqual(edited.getAll('sequels[]'), ['11', '12']);
@@ -119,6 +121,7 @@ test('only the edited ZIP sends its own metadata when the batch completes', asyn
     assert.equal(defaults.has('title_english'), false);
     assert.equal(defaults.has('publisher_id'), false);
     assert.equal(defaults.has('tags[]'), false);
+    assert.equal(defaults.has('list_status'), false);
 });
 
 test('an expired login stops a batch before uploading further ZIPs', async () => {

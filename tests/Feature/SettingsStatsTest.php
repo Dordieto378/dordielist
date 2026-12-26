@@ -26,6 +26,7 @@ class SettingsStatsTest extends TestCase
         $this->media('manga', 'PAUSED');
         $this->media('manga', 'PAUSED');
         $this->media('manga', 'COMPLETED');
+        $this->media('manga', null);
         $this->media('vn', 'STALLED');
         $this->media('movie', 'COMPLETED');
         $this->media('doujin', null);
@@ -44,7 +45,10 @@ class SettingsStatsTest extends TestCase
         $this->assertSame(Media::where('type', 'manga')->where('list_status', 'PAUSED')->count(), $categories['manga']['lists']['PAUSED']['count']);
         $this->assertSame(Media::where('type', 'manga')->where('list_status', 'COMPLETED')->count(), $categories['manga']['lists']['COMPLETED']['count']);
         $this->assertSame(Media::where('type', 'vn')->where('list_status', 'STALLED')->count(), $categories['vn']['lists']['STALLED']['count']);
-        $this->assertSame(Media::where('type', 'doujin')->whereNull('list_status')->count(), $categories['doujin']['lists']['']['count']);
+        $this->assertArrayNotHasKey('', $categories['doujin']['lists']);
+        $planned = Media::where('type', 'doujin')->where(fn ($query) =>
+            $query->where('list_status', 'PLANNING')->orWhereNull('list_status')->orWhereRaw("TRIM(list_status) = ''"))->count();
+        $this->assertSame($planned, $categories['doujin']['lists']['PLANNING']['count']);
     }
 
     public function test_stats_link_is_in_settings_and_viewers_can_read_the_stats(): void
@@ -102,8 +106,8 @@ class SettingsStatsTest extends TestCase
             ['light_novel', 'PLANNING', 'volumes', 4],
             ['manhwa', 'CURRENT', 'chapters', 25],
             ['hentai', 'COMPLETED', 'episodes', 2],
-            ['doujin', '', 'chapters', 3],
-            ['doujin', '', 'pages', 3],
+            ['doujin', 'PLANNING', 'chapters', 3],
+            ['doujin', 'PLANNING', 'pages', 3],
         ] as [$type, $status, $unit, $increase]) {
             $this->assertSame($before[$type]['content'][$unit]['total'] + $increase, $after[$type]['content'][$unit]['total']);
             $this->assertSame($before[$type]['lists'][$status]['content'][$unit]['total'] + $increase, $after[$type]['lists'][$status]['content'][$unit]['total']);

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Media;
 use Illuminate\Support\Str;
 
 class LibraryStats
@@ -26,7 +27,7 @@ class LibraryStats
                     'PLAYING' => 'Playing', 'FINISHED' => 'Finished', 'STALLED' => 'Stalled',
                     'DROPPED' => 'Dropped', 'WISHLIST' => 'Wishlist',
                 ],
-                'doujin' => ['' => 'Unlisted'],
+                'doujin' => Media::READING_LIST_OPTIONS,
                 default => [
                     'CURRENT' => $definition[2], 'REPEATING' => $definition[3],
                     'COMPLETED' => 'Completed', 'PAUSED' => 'Paused',
@@ -47,7 +48,7 @@ class LibraryStats
             if (! isset($categories[$row->type])) {
                 continue;
             }
-            $status = strtoupper(trim((string) ($row->list_status ?? '')));
+            $status = self::listStatus($row);
             $count = (int) $row->total;
             if (! isset($categories[$row->type]['lists'][$status])) {
                 $categories[$row->type]['lists'][$status] = [
@@ -70,7 +71,7 @@ class LibraryStats
         }
 
         foreach ($chapterCounts as $row) {
-            $status = strtoupper(trim((string) ($row->list_status ?? '')));
+            $status = self::listStatus($row);
             if ($row->type !== 'doujin' || ! isset($categories['doujin']['lists'][$status])) {
                 continue;
             }
@@ -80,6 +81,13 @@ class LibraryStats
         }
 
         return $categories;
+    }
+
+    private static function listStatus(object $row): string
+    {
+        $status = strtoupper(trim((string) ($row->list_status ?? '')));
+
+        return $row->type === 'doujin' && $status === '' ? 'PLANNING' : $status;
     }
 
     private static function contentFor(string $type): array

@@ -87,12 +87,13 @@ export async function importDoujinQueue(entries, { chunkUrl, completeUrl, token,
             body.append('original_name', entry.file.name);
             body.append('relative_path', entry.relativePath);
             if (entry.metadata) {
-                const { title, existingAuthor, newAuthor, publisher, description, tags, prequels, sequels } = entry.metadata;
+                const { title, existingAuthor, newAuthor, publisher, description, tags, prequels, sequels, listStatus } = entry.metadata;
                 body.append('title_english', title);
                 if (newAuthor) body.append('new_author[]', newAuthor);
                 else body.append('existing_author', existingAuthor);
                 body.append('publisher_id', publisher);
                 body.append('description', description);
+                if (listStatus) body.append('list_status', listStatus);
                 for (const tag of tags) body.append('tags[]', tag);
                 for (const id of prequels) body.append('prequels[]', id);
                 for (const id of sequels) body.append('sequels[]', id);
@@ -137,6 +138,7 @@ export function initDoujinImport() {
     const newAuthorInput = editor.querySelector('[name="new_author"]');
     const publisherSelect = editor.querySelector('[name="publisher_id"]');
     const descriptionInput = editor.querySelector('[name="description"]');
+    const listSelect = editor.querySelector('[name="list_status"]');
     const tagPicker = editor.querySelector('[data-doujin-tags-mode]');
     const prequelPicker = editor.querySelector('[data-doujin-relation-picker="prequels"]');
     const sequelPicker = editor.querySelector('[data-doujin-relation-picker="sequels"]');
@@ -166,6 +168,7 @@ export function initDoujinImport() {
             newAuthor: newAuthorInput.value.trim(),
             publisher: publisherSelect.value,
             description: descriptionInput.value.trim(),
+            listStatus: listSelect.value,
             tags: data.getAll('tags[]'),
             prequels: data.getAll('prequels[]'),
             sequels: data.getAll('sequels[]'),
@@ -178,6 +181,7 @@ export function initDoujinImport() {
         newAuthorInput.value = draft.newAuthor ?? '';
         publisherSelect.value = draft.publisher ?? '';
         descriptionInput.value = draft.description ?? '';
+        listSelect.value = draft.listStatus ?? 'PLANNING';
         syncAuthorSelection();
         loadPicker(tagPicker, draft.tags ?? []);
         loadPicker(prequelPicker, draft.prequels ?? []);

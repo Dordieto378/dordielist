@@ -4,6 +4,10 @@
 @php
 use Illuminate\Support\Str;
 $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
+$personalScoreOptions = [
+    'personal_desc' => 'Personal (High to Low)',
+    'personal_asc' => 'Personal (Low to High)',
+];
 
 @endphp
 <script>
@@ -33,6 +37,10 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                 <form method="GET"
                         action="{{ route('category', ['category' => $categorySlug ?? Str::slug($category)]) }}"
                         onsubmit="event.preventDefault(); toggleSpinner(true); setTimeout(() => this.submit(), 100)">
+                    @include('category._select-filter', [
+                        'label' => 'LIST', 'name' => 'list_filter', 'selected' => $listFilter,
+                        'options' => ['all' => 'All'] + \App\Models\Media::READING_LIST_OPTIONS,
+                    ])
                     <div class="relative mb-4">
                         <label class="block text-sm font-medium text-gray-900 mb-2">TITLE</label>
                         <select name="name_order"
@@ -49,6 +57,10 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                         </svg>
                     </div>
 
+                    @include('category._select-filter', [
+                        'label' => 'SCORE', 'name' => 'score_order', 'selected' => $scoreOrder,
+                        'options' => ['none' => 'None', 'personal_desc' => 'High to Low', 'personal_asc' => 'Low to High'],
+                    ])
                     <div class="relative mb-4">
                         <label class="block text-sm font-medium text-gray-900 mb-2">AUTHOR</label>
 
@@ -289,38 +301,18 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                         'scoreOrder'  => $scoreOrder,
                         'dateOrder'   => $dateOrder
                     ]) }}">
-                    <div class="relative mb-4">
-                        <label class="block text-sm font-medium text-gray-900 mb-2">LIST</label>
-                        @php
-                            $listCategory = strtoupper((string) ($categorySlug ?? $category ?? ''));
-                            $isReadingCategory = in_array($listCategory, [
-                                'MANGA', 'MANGAS',
-                                'MANHWA', 'MANHWAS',
-                                'LIGHT-NOVEL', 'LIGHT-NOVELS',
-                                'H-MANGA', 'H-MANGAS',
-                            ], true);
-                        @endphp
-                        <select name="list_filter" onchange="redirectWithFilters()"
-                                class="appearance-none w-full px-3 py-2 border rounded-sm focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600 h-[2.5rem] text-gray-900 font-medium">
-                            <option value="all" {{ (isset($listFilter) && $listFilter=='all') ? 'selected' : '' }}>All</option>
-                            @if($isReadingCategory)
-                                <option value="CURRENT" {{ (isset($listFilter) && $listFilter=='CURRENT') ? 'selected' : '' }}>Reading</option>
-                            @else
-                                <option value="CURRENT" {{ (isset($listFilter) && $listFilter=='CURRENT') ? 'selected' : '' }}>Watching</option>
-                            @endif
-                            <option value="REPEATING" {{ (isset($listFilter) && $listFilter=='REPEATING') ? 'selected' : '' }}>
-                                {{ $isReadingCategory ? 'Rereading' : 'Rewatching' }}
-                            </option>
-                            <option value="PAUSED" {{ (isset($listFilter) && $listFilter=='PAUSED') ? 'selected' : '' }}>Paused</option>
-                            <option value="COMPLETED" {{ (isset($listFilter) && $listFilter=='COMPLETED') ? 'selected' : '' }}>Completed</option>
-                            <option value="DROPPED" {{ (isset($listFilter) && $listFilter=='DROPPED') ? 'selected' : '' }}>Dropped</option>
-                            <option value="PLANNING" {{ (isset($listFilter) && $listFilter=='PLANNING') ? 'selected' : '' }}>Planning</option>
-                        </select>
-                        <svg class="pointer-events-none absolute right-3 top-1/2 transform -translate-y-1/2 h-3 w-3 text-gray-400 mt-3.5"
-                            xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="4" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-                        </svg>
-                    </div>
+                    @php
+                        $listCategory = strtoupper((string) ($categorySlug ?? $category ?? ''));
+                        $isReadingCategory = in_array($listCategory, [
+                            'MANGA', 'MANGAS', 'MANHWA', 'MANHWAS', 'LIGHT-NOVEL', 'LIGHT-NOVELS', 'H-MANGA', 'H-MANGAS',
+                        ], true);
+                        $categoryListOptions = $isReadingCategory ? \App\Models\Media::READING_LIST_OPTIONS
+                            : ['CURRENT' => 'Watching', 'REPEATING' => 'Rewatching'] + \App\Models\Media::READING_LIST_OPTIONS;
+                    @endphp
+                    @include('category._select-filter', [
+                        'label' => 'LIST', 'name' => 'list_filter', 'selected' => $listFilter,
+                        'options' => ['all' => 'All'] + $categoryListOptions,
+                    ])
 
                     <div class="relative mb-4">
                         <label class="block text-sm font-medium text-gray-900 mb-2">STATUS</label>
@@ -338,6 +330,7 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                                 <option value="RELEASING" {{ (isset($mediaStatus) && $mediaStatus=='RELEASING') ? 'selected' : '' }}>Releasing</option>
                                 <option value="NOT_YET_RELEASED" {{ (isset($mediaStatus) && $mediaStatus=='NOT_YET_RELEASED') ? 'selected' : '' }}>Not Yet Released</option>
                                 <option value="CANCELLED" {{ (isset($mediaStatus) && $mediaStatus=='CANCELLED') ? 'selected' : '' }}>Cancelled</option>
+                                <option value="HIATUS" {{ (isset($mediaStatus) && $mediaStatus=='HIATUS') ? 'selected' : '' }}>On Hiatus</option>
                             @endif
                         </select>
                         <svg class="pointer-events-none absolute right-3 top-1/2 transform -translate-y-1/2 h-3 w-3 text-gray-400 mt-3.5"
@@ -360,21 +353,10 @@ $isViewer = optional(auth()->user()?->role)->role === 'Viewer';
                         </svg>
                     </div>
 
-                    <div class="relative mb-4">
-                        <label class="block text-sm font-medium text-gray-900 mb-2">SCORE</label>
-                        <select name="score_order" onchange="redirectWithFilters()"
-                                class="appearance-none w-full px-3 py-2 border rounded-sm focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600 h-[2.5rem] text-gray-900 font-medium">
-                            <option value="none" {{ (isset($scoreOrder) && $scoreOrder=='none') ? 'selected' : '' }}>None</option>
-                            <option value="avg_desc" {{ (isset($scoreOrder) && $scoreOrder=='avg_desc') ? 'selected' : '' }}>Average (High to Low)</option>
-                            <option value="avg_asc" {{ (isset($scoreOrder) && $scoreOrder=='avg_asc') ? 'selected' : '' }}>Average (Low to High)</option>
-                            <option value="personal_desc" {{ (isset($scoreOrder) && $scoreOrder=='personal_desc') ? 'selected' : '' }}>Personal (High to Low)</option>
-                            <option value="personal_asc" {{ (isset($scoreOrder) && $scoreOrder=='personal_asc') ? 'selected' : '' }}>Personal (Low to High)</option>
-                        </select>
-                        <svg class="pointer-events-none absolute right-3 top-1/2 transform -translate-y-1/2 h-3 w-3 text-gray-400 mt-3.5"
-                            xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="4" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-                        </svg>
-                    </div>
+                    @include('category._select-filter', [
+                        'label' => 'SCORE', 'name' => 'score_order', 'selected' => $scoreOrder,
+                        'options' => ['none' => 'None', 'avg_desc' => 'Average (High to Low)', 'avg_asc' => 'Average (Low to High)'] + $personalScoreOptions,
+                    ])
                     <div class="relative mb-4">
                         <label class="block text-sm font-medium text-gray-900 mb-2">RELEASE</label>
                         <select name="date_order" onchange="redirectWithFilters()"
@@ -850,6 +832,9 @@ function redirectWithFilters () {
         qp.set('list_filter', listFilter);       // MUST be in the query string for VN
         url = `/category/${categorySlug}?${qp.toString()}`;
     } else if (categorySlug === 'doujins') {
+        if (listFilter !== 'all') {
+            qp.set('list_filter', listFilter);
+        }
         if (nameOrder !== 'none') {
             qp.append('name_order', nameOrder);
         }

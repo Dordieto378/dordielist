@@ -5,6 +5,7 @@
         use App\Models\Collection;
         use App\Models\CollectionItem;
         use App\Models\Favorite;
+        use App\Models\Media;
         use App\Models\ReadingProgress;
         use Illuminate\Support\Facades\Storage;
 
@@ -32,11 +33,13 @@
             ? rtrim(rtrim((string) $chapter->chapter_number, '0'), '.')
             : rawurlencode((string) ($chapter->chapter_title ?? ''));
 
-        $releaseDate = $media->released ?? 'N/A';
-        $averageScore = $media->average ? $media->average.'%' : 'N/A';
-        $myScore = 'N/A';
-
-        $status = $media->status ?? 'N/A';
+        $myScore = $media->user_score === null ? 'N/A' : $media->user_score.'%';
+        $storedList = $media->list_status ?: 'PLANNING';
+        $currentList = old('list_status', $storedList);
+        $currentList = is_string($currentList) && array_key_exists($currentList, Media::READING_LIST_OPTIONS)
+            ? $currentList : $storedList;
+        $currentScore = old('user_score', $media->user_score);
+        $currentScore = is_scalar($currentScore) ? $currentScore : '';
 
         $normalizedTypeFromItem = 'doujins';
 
@@ -236,6 +239,9 @@
                         <div>Pages</div>
                         <div>{{ $pageCount }}</div>
 
+                        <div>My Score</div>
+                        <div>{{ $myScore }}</div>
+
                         @if($prequels->isNotEmpty())
                             <div>{{ $prequels->count() === 1 ? 'Prequel' : 'Prequels' }}</div>
                             <div>
@@ -333,6 +339,7 @@
     </div>
 
     @auth
+        @unless($isViewer)
         <div
           id="editEntryModal"
           class="app-modal bg-black bg-opacity-50 hidden z-50 px-8"
@@ -364,6 +371,15 @@
                         @endif
 
                         @include('media._doujin-entry-fields')
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            @include('media._doujin-list-field')
+                            <label class="block min-w-0">
+                                <span class="mb-2 block text-red-600">Score</span>
+                                <input name="user_score" type="number" min="0" max="100" step="1"
+                                       value="{{ $currentScore }}" placeholder="0 - 100"
+                                       class="w-full rounded-md border border-gray-200 bg-gray-100 px-3 py-2 text-base text-gray-800 focus:outline-none focus:ring-[0.2rem] focus:ring-red-600">
+                            </label>
+                        </div>
                     </form>
                 </div>
 
@@ -377,6 +393,7 @@
                 </div>
             </div>
         </div>
+        @endunless
 
         <div
           id="addToCollectionModal"

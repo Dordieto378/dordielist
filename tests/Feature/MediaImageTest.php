@@ -137,6 +137,30 @@ class MediaImageTest extends TestCase
         $this->assertStringContainsString('src="'.$avatar.'"', $html);
     }
 
+    public function test_warming_cover_sizes_downloads_once_and_populates_the_served_cache(): void
+    {
+        $url = 'https://image.tmdb.org/t/p/original/Warm.png';
+        Http::fake([$url => Http::response($this->png())]);
+        $preview = InfoPreview::forImage($url);
+
+        $this->assertSame(
+            ['cached'=>0, 'generated'=>5, 'original'=>0, 'unavailable'=>0],
+            $preview->warm(InfoPreview::WIDTHS)
+        );
+        $this->assertSame(
+            ['cached'=>5, 'generated'=>0, 'original'=>0, 'unavailable'=>0],
+            $preview->warm(InfoPreview::WIDTHS)
+        );
+
+        foreach (explode(', ', $preview->srcset()) as $candidate) {
+            [$route, $descriptor] = explode(' ', $candidate);
+            $width = min(480, (int) $descriptor);
+            $image = $this->get($route)->assertOk()->getContent();
+            $this->assertSame([$width, (int) ($width * 1.5)], array_slice(getimagesizefromstring($image), 0, 2));
+        }
+        Http::assertSentCount(1);
+    }
+
     public function test_unavailable_or_unsupported_images_fall_back_without_following_redirects_or_upscaling(): void
     {
         $base = 'https://image.tmdb.org/t/p/original/';

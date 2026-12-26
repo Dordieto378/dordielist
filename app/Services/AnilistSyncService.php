@@ -623,7 +623,7 @@ GQL;
               genres
               startDate { year month day }
               countryOfOrigin
-              status
+              status(version: 2)
               averageScore
               tags { id name }
               studios { edges { isMain node { id name } } }
@@ -661,7 +661,7 @@ GQL;
               genres
               startDate { year month day }
               countryOfOrigin
-              status
+              status(version: 2)
               averageScore
               tags { id name }
               staff { edges { node { id name { full } } role } }

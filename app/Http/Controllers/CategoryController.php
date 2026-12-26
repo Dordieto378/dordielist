@@ -247,7 +247,25 @@ class CategoryController extends Controller
             $this->applyCollectionFilter($q, $collectionFilter['selectedCollection'], 'doujins');
             $this->applyCollectionBlacklistFilter($q, $collectionFilter['selectedCollectionBlacklist'], 'doujins');
 
+            $listFilter = $request->query('list_filter', $listFilter);
+            if ($listFilter === 'PLANNING') {
+                $q->where(fn ($query) => $query->where('list_status', 'PLANNING')->orWhereNull('list_status')
+                    ->orWhereRaw("TRIM(list_status) = ''"));
+            } elseif (in_array($listFilter, array_keys(Media::READING_LIST_OPTIONS), true)) {
+                $q->where('list_status', $listFilter);
+            } else {
+                $listFilter = 'all';
+            }
+
             $nameOrder = $request->query('name_order', 'none');
+            $scoreOrder = $request->query('score_order', $scoreOrder);
+            if (in_array($scoreOrder, ['personal_desc', 'personal_asc'], true)) {
+                $q->orderByRaw('user_score IS NULL')
+                    ->orderBy('user_score', $scoreOrder === 'personal_desc' ? 'desc' : 'asc');
+            } else {
+                $scoreOrder = 'none';
+            }
+
             $selectedAuthors = $request->query('author', []);
             if (!is_array($selectedAuthors)) {
                 $selectedAuthors = array_filter(array_map('trim', explode(',', (string) $selectedAuthors)));
@@ -324,6 +342,8 @@ class CategoryController extends Controller
                 'categorySlug' => strtolower($category),
                 'media' => $cards->all(),
                 'paginatedMedia' => $p,
+                'listFilter' => $listFilter,
+                'scoreOrder' => $scoreOrder,
                 'nameOrder' => $nameOrder,
                 'allAuthors' => $allAuthors,
                 'allAuthorLinks' => $allAuthorLinks,

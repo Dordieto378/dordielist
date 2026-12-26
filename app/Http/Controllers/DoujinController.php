@@ -88,11 +88,13 @@ class DoujinController extends Controller
     public function updateEntry(Request $request, Media $media)
     {
         abort_unless($media->type === 'doujin', 404);
+        abort_if($request->user()?->role?->role === 'Viewer', 403);
 
         $validator = Validator::make($request->all(), [
             'title_english' => ['required', 'string', 'max:255'],
             'author' => ['nullable', 'required_without:new_author', 'string', 'max:255'],
             'new_author' => ['nullable', 'string', 'max:255'],
+            'user_score' => ['sometimes', 'nullable', 'integer', 'between:0,100'],
             'metadata_present' => ['sometimes', 'boolean'],
             'relations_present' => ['sometimes', 'boolean'],
             ...$this->entryMetadataRules($media->id),
@@ -136,6 +138,12 @@ class DoujinController extends Controller
             if (array_key_exists('description', $data)) {
                 $media->description = $this->trimToNull($data['description']);
             }
+            if (array_key_exists('list_status', $data)) {
+                $media->list_status = $data['list_status'];
+            }
+            if (array_key_exists('user_score', $data)) {
+                $media->user_score = $data['user_score'] === null ? null : (int) $data['user_score'];
+            }
             $media->save();
             $this->metadataSyncer->syncDoujin($media, [$authorName]);
             if ($updateTags) {
@@ -158,6 +166,7 @@ class DoujinController extends Controller
         }
 
         return [
+            'list_status' => ['sometimes', 'required', 'string', Rule::in(array_keys(Media::READING_LIST_OPTIONS))],
             'publisher_id' => ['sometimes', 'nullable', 'integer', Rule::exists('doujin_publishers', 'id')],
             'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'tags' => ['sometimes', 'array', 'max:100'],
@@ -501,6 +510,7 @@ class DoujinController extends Controller
             );
             $media->cover_url = null;
             $media->chapters_cnt = 0;
+            $media->list_status = $data['list_status'] ?? null;
             $media->doujin_publisher_id = $data['publisher_id'] ?? null;
             $media->description = $this->trimToNull($data['description'] ?? null);
 

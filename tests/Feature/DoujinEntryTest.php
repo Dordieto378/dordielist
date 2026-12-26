@@ -39,6 +39,8 @@ class DoujinEntryTest extends TestCase
         @$document->loadHTML($response->getContent(), LIBXML_NONET);
         $xpath = new \DOMXPath($document);
         $this->assertSame(1, $xpath->query('//*[@id="doujinImportEditor" and not(@disabled) and not(contains(concat(" ", normalize-space(@class), " "), " hidden "))]')->length);
+        $this->assertSame(1, $xpath->query('//*[@id="doujinImportEditor"]//select[@name="list_status"]/option[@value="PLANNING" and @selected]')->length);
+        $this->assertSame(1, $xpath->query('//*[@id="doujinImportEditor"]//select[@name="list_status"]/option[@value="COMPLETED"]')->length);
         $this->assertSame(1, $xpath->query('//button[@id="submitAddDoujinBtn" and @disabled]')->length);
     }
 
@@ -158,10 +160,88 @@ class DoujinEntryTest extends TestCase
             ->assertSee('name="title_english"', false)
             ->assertSee('name="new_author"', false)
             ->assertSee('name="author"', false)
+            ->assertSee('name="list_status"', false)
+            ->assertSee('name="user_score"', false)
             ->assertSee('data-doujin-relation-picker="prequels"', false)
             ->assertSee('data-doujin-relation-picker="sequels"', false)
             ->assertDontSee('name="author_name"', false)
             ->assertDontSee('data-author-link-group', false);
+    }
+
+    public function test_doujin_defaults_to_planning_and_edit_can_change_list_and_score(): void
+    {
+        $this->actingAs($this->manager());
+        $artist = $this->author('Scored Entry Artist');
+        $media = $this->doujin('Scored Entry');
+        $this->assertSame('PLANNING', $media->list_status);
+        $media->doujinAuthors()->attach($artist);
+        $url = route('doujin.entry.update', $media);
+        $edit = ['title_english' => $media->title_english, 'author' => $artist->name];
+        $this->patch($url, $edit + ['list_status' => 'PAUSED', 'user_score' => 82])
+            ->assertRedirect()->assertSessionMissing('doujin_update_error');
+        $this->assertSame('PAUSED', $media->refresh()->list_status);
+        $this->assertSame(82, $media->user_score);
+        $this->get(route('doujins.show', $media))->assertOk()
+            ->assertDontSee('<div>List</div>', false)->assertSee('<div>82%</div>', false)
+            ->assertSee('value="PAUSED" selected', false)->assertDontSee('>Unlisted</option>', false);
+
+        $this->patch($url, $edit + ['list_status' => 'WATCHING', 'user_score' => 101])
+            ->assertRedirect()->assertSessionHas('doujin_update_error');
+        $this->patch($url, $edit)->assertRedirect();
+        $this->assertSame('PAUSED', $media->refresh()->list_status);
+        $this->assertSame(82, $media->user_score);
+
+        $this->patch($url, $edit + ['user_score' => 0])->assertRedirect();
+        $this->assertSame(0, $media->refresh()->user_score);
+        $this->patch($url, $edit + ['list_status' => ''])
+            ->assertRedirect()->assertSessionHas('doujin_update_error');
+        $this->patch($url, $edit + ['user_score' => ''])->assertRedirect();
+        $this->assertSame('PAUSED', $media->refresh()->list_status);
+        $this->assertNull($media->user_score);
+    }
+
+    public function test_doujin_category_combines_list_and_score_with_existing_filters(): void
+    {
+        $this->actingAs($this->manager());
+        $artist = $this->author('Filtered Entry Artist');
+        $low = $this->doujin('Low Score');
+        $high = $this->doujin('High Score');
+        $unscored = $this->doujin('Unscored');
+        $planned = $this->doujin('Planned Entry');
+        $legacy = $this->doujin('Older Entry');
+        $legacy->update(['list_status' => null]);
+        $unrelated = $this->doujin('Other Artist');
+        foreach ([$low, $high, $unscored, $planned, $legacy] as $entry) {
+            $entry->doujinAuthors()->attach($artist);
+        }
+        $low->update(['list_status' => 'COMPLETED', 'user_score' => 15]);
+        $high->update(['list_status' => 'COMPLETED', 'user_score' => 100]);
+        $unscored->update(['list_status' => 'COMPLETED']);
+        $unrelated->update(['list_status' => 'COMPLETED', 'user_score' => 99]);
+        $filters = ['category' => 'doujins', 'list_filter' => 'COMPLETED', 'author' => $artist->name, 'name_order' => 'az'];
+        foreach ([
+            'personal_desc' => [$high->id, $low->id, $unscored->id],
+            'personal_asc' => [$low->id, $high->id, $unscored->id],
+        ] as $order => $ids) {
+            $response = $this->get(route('category', $filters + ['score_order' => $order]))
+                ->assertOk()->assertSee('value="'.$order.'" selected', false)
+                ->assertSee('value="COMPLETED" selected', false)
+                ->assertSee($order === 'personal_desc' ? '>High to Low</option>' : '>Low to High</option>', false)
+                ->assertDontSee('Personal (High to Low)');
+            $this->assertSame($ids, array_column($response->viewData('media'), 'id'));
+            $this->assertStringContainsString('score_order='.$order, $response->viewData('paginatedMedia')->url(2));
+        }
+
+        $pathFilter = route('category', ['category' => 'doujins', 'listFilter' => 'PLANNING', 'author' => $artist->name]);
+        $response = $this->get($pathFilter)->assertOk()->assertSee('value="PLANNING" selected', false)
+            ->assertDontSee('>Unlisted</option>', false);
+        $this->assertSame([$planned->id, $legacy->id], array_column($response->viewData('media'), 'id'));
+
+        $stats = $this->get(route('settings.stats'))->assertOk()
+            ->assertSee(route('category', ['category' => 'doujins', 'listFilter' => 'COMPLETED']));
+        $completed = Media::where('type', 'doujin')->where('list_status', 'COMPLETED')->count();
+        $this->assertSame($completed, $stats->viewData('categories')['doujin']['lists']['COMPLETED']['count']);
+        $this->assertArrayNotHasKey('', $stats->viewData('categories')['doujin']['lists']);
     }
 
     public function test_doujin_entry_edit_cannot_clear_its_only_author(): void
@@ -195,6 +275,7 @@ class DoujinEntryTest extends TestCase
 
         $solo = Media::findOrFail($soloResponse->json('media_id'));
         $shared = Media::findOrFail($sharedResponse->json('media_id'));
+        $this->assertSame('PLANNING', $solo->list_status);
         $this->assertSame($soloTitle, $solo->title_english);
         $this->assertSame($sharedTitle, $shared->title_english);
         $this->assertSame([$first->id], $solo->doujinAuthors->modelKeys());
@@ -238,6 +319,7 @@ class DoujinEntryTest extends TestCase
         $path = 'Collection/Folder Author/ZIP Title.zip';
         $details = [
             'title_english' => $title,
+            'list_status' => 'COMPLETED',
             'new_author' => [$author],
             'publisher_id' => $publisher->id,
             'description' => 'Written before uploading.',
@@ -249,6 +331,7 @@ class DoujinEntryTest extends TestCase
         $response = $this->uploadFolderZip($path, metadata: $details)->assertOk()->assertJsonPath('skipped', false);
         $media = Media::findOrFail($response->json('media_id'));
         $this->assertSame($title, $media->title_english);
+        $this->assertSame('COMPLETED', $media->list_status);
         $this->assertSame([$author], $media->doujinAuthors->pluck('name')->all());
         $this->assertSame($publisher->id, $media->doujin_publisher_id);
         $this->assertSame($details['description'], $media->description);
@@ -256,9 +339,10 @@ class DoujinEntryTest extends TestCase
         $this->assertSame([$prequel->id], $media->doujinPrequels->modelKeys());
         $this->assertSame([$sequel->id], $media->doujinSequels->modelKeys());
 
-        $this->uploadFolderZip($path, metadata: [...$details, 'description' => 'Retry text'])
+        $this->uploadFolderZip($path, metadata: [...$details, 'description' => 'Retry text', 'list_status' => 'PAUSED'])
             ->assertOk()->assertJsonPath('skipped', true)->assertJsonPath('media_id', $media->id);
-        $this->assertSame($details['description'], $media->fresh()->description);
+        $this->assertSame($details['description'], $media->refresh()->description);
+        $this->assertSame('COMPLETED', $media->list_status);
     }
 
     public function test_multi_chapter_folder_upload_applies_metadata_and_connects_the_ends_of_the_series(): void
@@ -274,6 +358,7 @@ class DoujinEntryTest extends TestCase
 
         $response = $this->uploadFolderZip('Collection/Folder Author/Series.zip', metadata: [
             'title_english' => $title,
+            'list_status' => 'CURRENT',
             'existing_author' => $author->name,
             'publisher_id' => $publisher->id,
             'description' => 'Series synopsis.',
@@ -285,6 +370,7 @@ class DoujinEntryTest extends TestCase
         $this->assertSame([$title.' - Chapter 1', $title.' - Chapter 2'], $entries->pluck('title_english')->all());
         [$first, $last] = $entries->all();
         foreach ($entries as $entry) {
+            $this->assertSame('CURRENT', $entry->list_status);
             $this->assertSame([$author->id], $entry->doujinAuthors->modelKeys());
             $this->assertSame($publisher->id, $entry->doujin_publisher_id);
             $this->assertSame('Series synopsis.', $entry->description);

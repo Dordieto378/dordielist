@@ -10,7 +10,7 @@ use Intervention\Image\ImageManager;
 
 final class InfoPreview
 {
-    private const COVER_WIDTHS = [360, 720, 1080];
+    public const COVER_WIDTHS = [360, 720, 1080];
     private const ICON_WIDTHS = [96, 180, 360];
     public const WIDTHS = [96, 180, ...self::COVER_WIDTHS];
 
@@ -94,43 +94,98 @@ final class InfoPreview
     /** @return array{string, string}|null Image bytes and MIME type, or use the original URL. */
     public function render(int $width): ?array
     {
-        $key = 'info-preview:'.hash('sha256', ($this->file ?? $this->path).'|'.$this->version.'|'.$width);
+        $cache = Cache::store('file');
+        $result = $cache->get($this->cacheKey($width));
 
-        // Keep binary previews out of the application's database cache.
-        $result = Cache::store('file')->remember($key, now()->addDays(30), function () use ($width) {
-            // Read image data only on a cache miss, never while rendering HTML.
-            if ($this->file === null) {
-                $input = RemoteCover::download($this->path);
-                if (! $input) {
-                    return null;
-                }
-                $size = @getimagesizefromstring($input);
+        if ($result === null) {
+            $result = iterator_to_array($this->generate([$width]))[$width] ?? null;
+            if ($result !== null) {
+                $cache->put($this->cacheKey($width), $result, now()->addDays(30));
+            }
+        }
+
+        // Existing local thumbnails are cached as plain WebP bytes.
+        return is_string($result) ? [$result, 'image/webp'] : ($result ?: null);
+    }
+
+    /** @param list<int> $widths */
+    public function warm(array $widths): array
+    {
+        $cache = Cache::store('file');
+        $missing = [];
+        $counts = ['cached'=>0, 'generated'=>0, 'original'=>0, 'unavailable'=>0];
+        foreach ($widths as $width) {
+            if ($cache->get($this->cacheKey($width)) === null) {
+                $missing[] = $width;
             } else {
-                $input = $this->file;
-                $size = @getimagesize($input);
+                $counts['cached']++;
+            }
+        }
+
+        if ($missing === []) {
+            return $counts;
+        }
+
+        foreach ($this->generate($missing) as $width => $result) {
+            if ($result === null || !$cache->put($this->cacheKey($width), $result, now()->addDays(30))) {
+                $counts['unavailable']++;
+            } else {
+                $counts[$result === false ? 'original' : 'generated']++;
+            }
+        }
+
+        return $counts;
+    }
+
+    private function cacheKey(int $width): string
+    {
+        return 'info-preview:'.hash('sha256', ($this->file ?? $this->path).'|'.$this->version.'|'.$width);
+    }
+
+    /**
+     * Read each original once for all missing sizes. Use false for files that should
+     * be served as-is and null for transient download failures so they can be retried.
+     *
+     * @param list<int> $widths
+     * @return \Generator<int, array{string, string}|false|null>
+     */
+    private function generate(array $widths): \Generator
+    {
+        $input = $this->file ?? RemoteCover::download($this->path);
+        if (!$input) {
+            foreach ($widths as $width) {
+                yield $width => null;
             }
 
-            if (!$size || !in_array($size[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)
-                || $size[0] * $size[1] > 32_000_000) {
-                return null;
+            return;
+        }
+
+        $size = $this->file === null ? @getimagesizefromstring($input) : @getimagesize($input);
+        $valid = $size && in_array($size[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)
+            && $size[0] * $size[1] <= 32_000_000;
+        $original = $this->file === null && $valid ? [$input, $size['mime']] : false;
+        $image = null;
+        foreach ($widths as $width) {
+            if (!$valid) {
+                yield $width => false;
+                continue;
             }
 
             if ($size[0] <= $width) {
-                // Avoid a second download when the provider already sent a small cover.
-                return $this->file === null ? [$input, $size['mime']] : null;
+                yield $width => $original;
+                continue;
             }
 
             try {
-                $image = ImageManager::gd()->read($input)->scaleDown(width: $width);
+                $image ??= ImageManager::gd()->read($input);
+                $preview = count($widths) === 1 ? $image : clone $image;
+                yield $width => [(string) $preview->scaleDown(width: $width)->toWebp(quality: 100), 'image/webp'];
+                unset($preview);
             } catch (DecoderException) {
                 // GD cannot decode some browser-supported formats, such as animated WebP.
-                return null;
+                $valid = false;
+                yield $width => false;
             }
-
-            return [(string) $image->toWebp(quality: 100), 'image/webp'];
-        });
-
-        // Existing local thumbnails are cached as plain WebP bytes.
-        return is_string($result) ? [$result, 'image/webp'] : $result;
+        }
     }
 }

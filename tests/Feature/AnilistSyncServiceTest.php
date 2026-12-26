@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Media;
+use App\Models\Role;
+use App\Models\User;
 use App\Services\AnilistSyncService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\Request;
@@ -13,6 +15,38 @@ use Tests\TestCase;
 class AnilistSyncServiceTest extends TestCase
 {
     use DatabaseTransactions;
+
+    public function test_hiatus_and_cancelled_have_distinct_detail_labels_and_category_filters(): void
+    {
+        $role = Role::firstOrCreate(['role' => 'Admin']);
+        $this->actingAs(User::create([
+            'username' => 'anilist-status-'.Str::random(8),
+            'email' => Str::random(12).'@example.test',
+            'password' => 'password',
+            'status' => 'active',
+            'role_id' => $role->role_id,
+        ]));
+
+        foreach (['HIATUS' => 'On Hiatus', 'CANCELLED' => 'Cancelled'] as $status => $label) {
+            $media = Media::create([
+                'source' => 'anilist',
+                'type' => 'manga',
+                'title_english' => 'Status label test '.Str::random(8),
+                'slug' => 'status-label-test-'.Str::random(8),
+                'media_status' => $status,
+            ]);
+
+            $this->get(route('media.show', $media->id))
+                ->assertOk()
+                ->assertSee('<div>'.$label.'</div>', false);
+
+            $this->get(route('category', ['category' => 'mangas', 'listFilter' => 'all', 'mediaStatus' => $status]))
+                ->assertOk()
+                ->assertSee('value="'.$status.'" selected', false)
+                ->assertViewHas('paginatedMedia', fn ($paginator) =>
+                    $paginator->total() === Media::where('type', 'manga')->where('media_status', $status)->count());
+        }
+    }
 
     public function test_sync_imports_successful_entries_when_another_list_section_fails(): void
     {
@@ -73,7 +107,7 @@ class AnilistSyncServiceTest extends TestCase
                                         'genres' => [],
                                         'startDate' => ['year' => null, 'month' => null, 'day' => null],
                                         'countryOfOrigin' => 'JP',
-                                        'status' => 'FINISHED',
+                                        'status' => 'HIATUS',
                                         'averageScore' => 70,
                                         'tags' => [],
                                         'staff' => ['edges' => []],
@@ -120,12 +154,17 @@ class AnilistSyncServiceTest extends TestCase
             'title_romaji' => 'Bakuon Rettou',
             'format' => 'MANGA',
             'list_status' => 'CURRENT',
+            'media_status' => 'HIATUS',
             'progress' => 6,
             'progress_volumes' => 2,
         ]);
 
         Http::assertSent(fn (Request $request) => ($request['variables']['type'] ?? null) === 'MANGA'
             && str_contains($request['query'], 'progressVolumes'));
+        foreach (['ANIME', 'MANGA'] as $type) {
+            Http::assertSent(fn (Request $request) => ($request['variables']['type'] ?? null) === $type
+                && str_contains($request['query'], 'status(version: 2)'));
+        }
 
         $this->assertDatabaseHas('media', [
             'id' => $stale->id,
